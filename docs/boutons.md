@@ -25,7 +25,7 @@ La colonne « Trame BLE » est à remplir pendant les tests : faire le geste, pu
 | Geste | Fonction (manuel) | Trame BLE observée |
 |---|---|---|
 | Appui court | **Photo** | `73 01 02 00 …` (photos +1) ✅ |
-| Double appui court | **Reconnaissance d'image IA** (photo + IA) | `73 02 00 0F 02 00` (une seule trame, pas de photo comptée) — à confirmer |
+| Double appui court | **Reconnaissance d'image IA** (photo + IA) | bip + déclic photo ; `73 02 00 <n> 02 00` (n = 0F puis 10 : compteur ?) ✅ — la photo n'est **pas** ajoutée aux compteurs médias : l'appli doit la récupérer elle-même (comment ? à trouver) |
 | Appui long 3 s (hors appel / lecture) | **Démarrer une vidéo** | pas de trame de départ ; `73 0B` toutes les 3 s pendant la vidéo ; à l'arrêt `73 01` (vidéos +1) ✅ |
 | Appui court pendant une vidéo | Arrêter la vidéo | |
 | Appui court pendant un appel | Décrocher / raccrocher | |
@@ -50,7 +50,7 @@ La colonne « Trame BLE » est à remplir pendant les tests : faire le geste, pu
 | Sous-type | Exemple | Sens |
 |---|---|---|
 | `01` | `01 02 00 01 00 01 00 01` | compteurs médias : photos u16, vidéos u16, audios u16, type |
-| `02` | `02 00 0F 02 00` | double appui bas (reconnaissance d'image IA) — à confirmer |
+| `02` | `02 00 10 02 00` | double appui bas : photo IA prise (bip + déclic), octet 2 = compteur ? |
 | `03` | `03 01` | début de capture voix (bouton IA) |
 | `05` | `05 5E 00` | batterie % · en charge |
 | `0A` | `0A 01` | fin de capture voix |
