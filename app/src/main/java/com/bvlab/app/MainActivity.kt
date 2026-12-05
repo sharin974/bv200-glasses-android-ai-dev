@@ -20,4 +20,13 @@ class MainActivity : ComponentActivity() {
         Glasses.init(applicationContext)
         setContent { BvTheme { BvApp() } }
     }
+
+    override fun onResume() {
+        super.onResume()
+        // Service + notification : si la notification a été balayée (possible depuis Android 14), elle revient
+        // dès qu'on rouvre l'appli.
+        val btOk = android.os.Build.VERSION.SDK_INT < 31 ||
+            checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (btOk && Settings.lastDevice(this) != null) GlassesService.start(this)
+    }
 }

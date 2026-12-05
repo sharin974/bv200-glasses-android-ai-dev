@@ -59,6 +59,7 @@ class GlassesService : Service() {
                 Glasses.setClassicBt(!on); AppState.classicBtOn = !on; updateNotification()
             }
             ACTION_STOP -> { stopSelf(); return START_NOT_STICKY }
+            null -> { lastText = ""; updateNotification() }   // appli rouverte : réafficher la notification
         }
         // Reconnexion aux dernières lunettes si besoin (ex. service relancé par le système)
         if (!GlassesBle.isReady && !GlassesBle.isConnecting) Glasses.reconnectLast()
