@@ -13,6 +13,9 @@ object PhoneAssistants {
         fun intent() = Intent(action).setComponent(ComponentName(pkg, activity)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
 
+    /** Choix « assistant par défaut » : celui de l'appui long sur le bouton marche (Gemini sur Pixel). */
+    const val DEFAULT_KEY = "default"
+
     // Ordre de préférence : assistant vocal, puis assistant, puis commande vocale (VOICE_COMMAND = ancien mode
     // mains libres chez Google, qui ne fait plus rien : seulement en dernier recours).
     private val actions = listOf("android.intent.action.VOICE_ASSIST", Intent.ACTION_ASSIST, Intent.ACTION_VOICE_COMMAND)
@@ -23,9 +26,10 @@ object PhoneAssistants {
     fun list(c: Context): List<App> {
         val pm = c.packageManager
         val out = LinkedHashMap<String, App>()
+        out[DEFAULT_KEY] = App(c.packageName, AssistLauncherActivity::class.java.name, DEFAULT_KEY, "Assistant par défaut (${defaultName(c) ?: "aucun"})")
         for (ri in pm.queryIntentActivities(Intent(AI_ASSIST), 0)) {
             val ai = ri.activityInfo ?: continue
-            if (ai.exported && ai.packageName == GOOGLE) out["gemini"] = App(ai.packageName, ai.name, AI_ASSIST, "Gemini")
+            if (ai.exported && ai.packageName == GOOGLE) out["gemini"] = App(ai.packageName, ai.name, AI_ASSIST, "Gemini (accès direct)")
         }
         for (a in actions) for (ri in pm.queryIntentActivities(Intent(a), 0)) {
             val ai = ri.activityInfo ?: continue
@@ -33,6 +37,14 @@ object PhoneAssistants {
             out[ai.packageName] = App(ai.packageName, ai.name, a, ai.applicationInfo.loadLabel(pm).toString())
         }
         out[GOOGLE]?.let { out[GOOGLE] = App(it.pkg, it.activity, it.action, "Recherche vocale Google") }
-        return out.values.sortedBy { if (it.action == AI_ASSIST) "" else it.label.lowercase() }
+        return out.values.sortedBy { when (it.action) { DEFAULT_KEY -> "0"; AI_ASSIST -> "1"; else -> it.label.lowercase() } }
+    }
+
+    /** Nom de l'assistant par défaut (rôle ASSISTANT) : « Gemini » pour l'appli Google. */
+    private fun defaultName(c: Context): String? {
+        val pkg = android.provider.Settings.Secure.getString(c.contentResolver, "assistant")?.substringBefore('/')?.takeIf { it.isNotBlank() }
+            ?: return null
+        if (pkg == GOOGLE) return "Gemini"
+        return runCatching { c.packageManager.getApplicationLabel(c.packageManager.getApplicationInfo(pkg, 0)).toString() }.getOrNull()
     }
 }
