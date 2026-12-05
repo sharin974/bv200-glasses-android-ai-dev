@@ -65,6 +65,9 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer-rtsp:$media3")
     implementation("androidx.media3:media3-ui:$media3")
 
+    // Santé Connect (remplace Google Fit) : FC et pas de la montre
+    implementation("androidx.health.connect:connect-client:1.1.0-alpha11")
+
     // Assistant IA : SDK officiel Anthropic (Claude)
     implementation("com.anthropic:anthropic-java:3.16.0")
 }

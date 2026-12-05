@@ -218,6 +218,7 @@ object Watch {
             syncTime()
             send(0x2F)                                    // réglage FC à la journée
             startForcedMeasureIfEnabled()
+            main.removeCallbacks(historyTick); main.postDelayed(historyTick, 2_000)
         }, 800)
     }
 
@@ -258,7 +259,66 @@ object Watch {
             }
             0x68 -> if (p.size >= 2 && p[1].toInt() != 1) onHr(p[0].toInt() and 0xFF, "continu")
             0x2F -> if (p.isNotEmpty()) dayInterval = (p[0].toInt() and 0xFF) * 5
+            0x35 -> onDayHistory(p, offset = 0)
+            0xB6 -> if (p.size >= 3 && p[0].toInt() == 2 && p[1].toInt() == 0) onDayHistory(p, offset = 2)
         }
+    }
+
+    // ---------------------------------------------------------------- historique « FC à la journée » (créneaux de 5 min)
+    // Requête 35 ii (ii = 0..3 pour aujourd'hui) ; réponse [ii][72 bpm] ; créneau k = 00:00 + 5k min (heure locale).
+    private val dayHr = IntArray(288)
+    private var historyAnswered = false
+    private var historyPage = -1
+
+    private val historyTick = object : Runnable {
+        override fun run() {
+            if (!ready) return
+            requestDayHistory()
+            main.postDelayed(this, 30 * 60_000L)   // toutes les 30 min
+        }
+    }
+
+    fun requestDayHistory() {
+        historyAnswered = false; historyPage = -1
+        send(0x35, byteArrayOf(0))
+        // Certaines montres ne répondent qu'à la variante « par jour » (B6 02 jour index)
+        main.postDelayed({ if (!historyAnswered) send(0xB6, byteArrayOf(2, 0, 0)) }, 3_000)
+    }
+
+    private fun onDayHistory(p: ByteArray, offset: Int) {
+        if (p.size <= offset) return
+        historyAnswered = true
+        val idx = p[offset].toInt() and 0xFF
+        if (idx > 3) return
+        for (i in 0 until minOf(72, p.size - offset - 1)) dayHr[idx * 72 + i] = p[offset + 1 + i].toInt() and 0xFF
+        if (idx < 3) {
+            // La montre envoie souvent la page suivante d'elle-même : on ne la redemande que si elle tarde
+            historyPage = idx
+            main.postDelayed({
+                if (historyPage == idx) send(if (offset == 0) 0x35 else 0xB6, if (offset == 0) byteArrayOf((idx + 1).toByte()) else byteArrayOf(2, 0, (idx + 1).toByte()))
+            }, 600)
+            return
+        }
+        if (historyPage == 3) return          // journée déjà traitée pour cette relecture
+        historyPage = 3
+        // Journée complète : créneaux passés et valides → historique + Santé Connect
+        val zone = java.time.ZoneId.systemDefault()
+        val midnight = java.time.LocalDate.now(zone).atStartOfDay(zone).toInstant()
+        val nowI = java.time.Instant.now()
+        val day = java.time.LocalDate.now(zone).toString().replace("-", "")
+        val samples = (0 until 288).mapNotNull { k ->
+            val bpm = dayHr[k]; val t = midnight.plusSeconds(k * 300L)
+            if (bpm in 40..200 && t.isBefore(nowI)) Triple(t, bpm, "r60-hr-$day-$k") else null
+        }
+        Log.d("⌚ FC à la journée : ${samples.size} mesures aujourd'hui" + (samples.lastOrNull()?.let { " (dernière ${it.second} bpm)" } ?: ""))
+        samples.lastOrNull()?.let { last ->
+            val at = last.first.toEpochMilli()
+            if (at > hrAt) { hr = last.second; hrAt = at }
+            samples.forEach { (t, b, _) -> val ms = t.toEpochMilli(); if (history.none { it.first == ms }) history.add(ms to b) }
+            history.sortBy { it.first }
+            while (history.isNotEmpty() && System.currentTimeMillis() - history.first().first > 6 * 3600_000L) history.removeAt(0)
+        }
+        HealthSync.writeHeartRate(ctx, samples)
     }
 
     private fun onHr(bpm: Int, source: String) {
@@ -268,6 +328,7 @@ object Watch {
         while (history.isNotEmpty() && hrAt - history.first().first > 6 * 3600_000L) history.removeAt(0)
         Log.d("⌚ ❤ $bpm bpm ($source)")
         journal(bpm, source)
+        if (source != "direct") HealthSync.writeHeartRate(ctx, listOf(Triple(java.time.Instant.ofEpochMilli(hrAt), bpm, "bvlab-hr-$hrAt")))
     }
 
     /** Journal CSV : files/fc/AAAA-MM-JJ.csv (heure;bpm;source). */

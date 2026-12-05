@@ -54,6 +54,7 @@ fun WatchScreen(onBack: () -> Unit) {
                 SectionLabel("Fréquence cardiaque")
                 DayIntervalCard()
                 ForcedMeasureCard()
+                HealthCard()
                 SectionLabel("Montre")
                 RowsCard(
                     { ListRow("Remettre à l’heure", BvIcons.Clock, "Heure et fuseau du téléphone", onClick = if (Watch.ready) ({ Watch.syncTime() }) else null) },
@@ -194,4 +195,25 @@ private fun ForcedMeasureCard() {
             force = it; Settings.setWatchForceMinutes(ctx, it); Watch.startForcedMeasureIfEnabled()
         }
     }
+}
+
+/** Envoi de la FC à Santé Connect (lu par Google Fit et les autres applis santé). */
+@Composable
+private fun HealthCard() {
+    val ctx = LocalContext.current
+    val available = remember { com.bvlab.app.HealthSync.available(ctx) }
+    var on by remember { androidx.compose.runtime.mutableStateOf(Settings.healthSync(ctx)) }
+    val launcher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.health.connect.client.PermissionController.createRequestPermissionResultContract()
+    ) { granted ->
+        val ok = granted.containsAll(com.bvlab.app.HealthSync.permissions)
+        on = ok; Settings.setHealthSync(ctx, ok)
+        if (ok) com.bvlab.app.Watch.requestDayHistory()
+    }
+    RowsCard({
+        SwitchRow("Envoyer à Santé Connect", on, { v ->
+            if (v) launcher.launch(com.bvlab.app.HealthSync.permissions) else { on = false; Settings.setHealthSync(ctx, false) }
+        }, BvIcons.Heart, if (available) "FC de la montre (mesures toutes les 5${NBSP}min comprises) → Google Fit et applis santé"
+            else "Santé Connect indisponible sur ce téléphone", enabled = available)
+    })
 }
