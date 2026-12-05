@@ -62,6 +62,8 @@ object Glasses {
             GlassesBle.send(Proto.CMD_CAPS, byteArrayOf(1, 0))
             GlassesBle.send(Proto.CMD_INFO, byteArrayOf(0, 0))
             GlassesBle.send(Proto.CMD_BATTERY, byteArrayOf(0, 0))
+            GlassesBle.send(Proto.CMD_CLASSIC_BT, byteArrayOf(1, 0))
+            GlassesBle.send(Proto.CMD_WEAR, byteArrayOf(1, 0))
         }, 1_500)
     }
 
@@ -79,7 +81,9 @@ object Glasses {
         }
         if (f.cmd == Proto.CMD_IMAGE) { onImageChunk(f.payload); return }
         Log.d("← " + Proto.describe(f))
-        if (f.cmd == Proto.CMD_BATTERY && f.payload.size >= 2) { AppState.battery = Proto.u8(f.payload, 0); AppState.charging = Proto.u8(f.payload, 1) == 1 }
+        if (f.cmd == Proto.CMD_BATTERY && f.payload.size >= 2) { AppState.battery = Proto.u8(f.payload, 0); onCharging(Proto.u8(f.payload, 1) == 1) }
+        if (f.cmd == Proto.CMD_CLASSIC_BT && f.payload.size >= 3) { AppState.classicBtOn = Proto.u8(f.payload, 1) == 1; AppState.classicBtConnected = Proto.u8(f.payload, 2) == 1 }
+        if (f.cmd == Proto.CMD_WEAR && f.payload.size >= 2) AppState.wearDetection = Proto.u8(f.payload, 1) == 1
         if (f.cmd != Proto.CMD_NOTIFY || f.payload.isEmpty()) return
         val p = f.payload
         when (Proto.u8(p, 0)) {
@@ -90,7 +94,7 @@ object Glasses {
                 // Les compteurs = médias pas encore transférés (remis à 0 après une synchro).
                 if (p.size >= 7 && Proto.u16(p, 1) + Proto.u16(p, 3) + Proto.u16(p, 5) > 0) scheduleAutoSync()
             }
-            5 -> { AppState.charging = p.size > 2 && Proto.u8(p, 2) == 1; if (p.size > 1) AppState.battery = Proto.u8(p, 1) }
+            5 -> { onCharging(p.size > 2 && Proto.u8(p, 2) == 1); if (p.size > 1) AppState.battery = Proto.u8(p, 1) }
             8 -> if (p.size >= 5) AppState.glassIp = (1..4).joinToString(".") { Proto.u8(p, it).toString() }
         }
     }
@@ -154,6 +158,31 @@ object Glasses {
         AppState.aiPhoto = bmp
         val name = MediaSync.saveImage(app, bytes, "IA_${java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(java.util.Date())}.jpg")
         AppState.aiPhotoStatus = "${bmp?.let { "${it.width}×${it.height}" } ?: "illisible"} · ${bytes.size / 1024} Ko${name?.let { " → Galerie" } ?: ""}"
+    }
+
+    // ---------------------------------------------------------------- Bluetooth audio (appels / musique)
+
+    /** Allume / coupe le Bluetooth classique des lunettes (appels, musique). La liaison de commandes reste. */
+    fun setClassicBt(on: Boolean) {
+        Log.d("Bluetooth audio des lunettes : ${if (on) "allumage" else "coupure"}")
+        GlassesBle.send(Proto.CMD_CLASSIC_BT, byteArrayOf(2, if (on) 1 else 2))
+        main.postDelayed({ GlassesBle.send(Proto.CMD_CLASSIC_BT, byteArrayOf(1, 0)) }, 3_000)
+        // Rallumage : le téléphone ne se reconnecte pas tout seul, on l'y pousse.
+        if (on) AppState.deviceAddress?.let { addr -> main.postDelayed({ ClassicAudio.reconnect(app, addr) }, 2_000) }
+    }
+
+    fun setWearDetection(on: Boolean) {
+        GlassesBle.send(Proto.CMD_WEAR, byteArrayOf(2, if (on) 1 else 0))
+        main.postDelayed({ GlassesBle.send(Proto.CMD_WEAR, byteArrayOf(1, 0)) }, 500)
+    }
+
+    /** Changement d'état de charge : option « couper l'audio quand elles sont en charge (rangées) ». */
+    private fun onCharging(now: Boolean) {
+        val before = AppState.charging
+        AppState.charging = now
+        if (before == null || before == now || !Settings.audioOffWhenCharging(app)) return
+        if (now) { Log.d("Lunettes mises en charge → coupure du Bluetooth audio"); setClassicBt(false) }
+        else { Log.d("Lunettes retirées de la charge → Bluetooth audio rallumé"); setClassicBt(true) }
     }
 
     fun cmd(payload: ByteArray) = GlassesBle.send(Proto.CMD_GLASSES, payload)

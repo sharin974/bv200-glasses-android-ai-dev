@@ -21,6 +21,10 @@ object Settings {
     fun autoSync(c: Context) = prefs(c).getBoolean("autoSync", true)
     fun setAutoSync(c: Context, v: Boolean) = prefs(c).edit().putBoolean("autoSync", v).apply()
 
+    /** Couper le Bluetooth audio des lunettes quand elles sont en charge (rangées) : les appels restent sur le téléphone. */
+    fun audioOffWhenCharging(c: Context) = prefs(c).getBoolean("audioOffCharging", false)
+    fun setAudioOffWhenCharging(c: Context, v: Boolean) = prefs(c).edit().putBoolean("audioOffCharging", v).apply()
+
     /** Délai avant le transfert auto, pour regrouper plusieurs photos / vidéos d'affilée. */
     const val AUTO_SYNC_DELAY_MS = 20_000L
 

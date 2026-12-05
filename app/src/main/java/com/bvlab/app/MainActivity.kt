@@ -88,6 +88,7 @@ fun App() {
     // Rafraîchi quand on revient sur l'appli (l'utilisateur a pu changer le réglage batterie)
     var batteryOk by remember { mutableStateOf(Settings.isIgnoringBatteryOptimizations(ctx)) }
     var autoSync by remember { mutableStateOf(Settings.autoSync(ctx)) }
+    var audioOffCharging by remember { mutableStateOf(Settings.audioOffWhenCharging(ctx)) }
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {
         val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
@@ -133,6 +134,23 @@ fun App() {
             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 androidx.compose.material3.Switch(checked = autoSync, onCheckedChange = { autoSync = it; Settings.setAutoSync(ctx, it) })
                 Text("  Transfert auto des nouveaux médias vers la Galerie", fontSize = 13.sp)
+            }
+        }
+
+        Section("Audio & port") {
+            Info("Bluetooth audio (appels, musique)", when (AppState.classicBtOn) {
+                true -> "allumé${if (AppState.classicBtConnected == true) " · connecté" else ""}"; false -> "éteint"; null -> "?" })
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { Glasses.setClassicBt(false) }) { Text("Couper l'audio") }
+                OutlinedButton(onClick = { Glasses.setClassicBt(true) }) { Text("Rallumer l'audio") }
+            }
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                androidx.compose.material3.Switch(checked = audioOffCharging, onCheckedChange = { audioOffCharging = it; Settings.setAudioOffWhenCharging(ctx, it) })
+                Text("  Couper l'audio quand les lunettes sont en charge (rangées)", fontSize = 13.sp)
+            }
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                androidx.compose.material3.Switch(checked = AppState.wearDetection == true, onCheckedChange = { Glasses.setWearDetection(it) })
+                Text("  Détection de port (pause quand on les retire, géré par les lunettes)", fontSize = 13.sp)
             }
         }
 
