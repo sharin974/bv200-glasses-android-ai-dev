@@ -28,6 +28,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -65,6 +67,7 @@ fun LiveScreen(go: (Screen) -> Unit) {
                 starting -> StatusPill("Démarrage…", Bv.Muted, Bv.Muted.copy(alpha = 0.14f))
             }
         }, actions = {
+            LiveTemperature()
             AppState.battery?.takeIf { ready }?.let {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(end = 12.dp)) {
                     Icon(BvIcons.Battery, "Batterie", tint = if (it < 20) Bv.Amber else Bv.Text, modifier = Modifier.size(20.dp))
@@ -103,6 +106,23 @@ fun LiveScreen(go: (Screen) -> Unit) {
             }
             ObsCard()
         }
+    }
+}
+
+/**
+ * Température envoyée par les lunettes toutes les ~3 s pendant le Wi-Fi / live (notif 0x73 0B).
+ * Valeur brute supposée en °C (unité non confirmée) : orange à partir de 70, rouge à partir de 85.
+ */
+@Composable
+private fun LiveTemperature() {
+    var now by remember { androidx.compose.runtime.mutableLongStateOf(System.currentTimeMillis()) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(2_000); now = System.currentTimeMillis() } }
+    val t = AppState.glassTemp?.takeIf { now - AppState.glassTempAt < 15_000 } ?: return
+    val color = when { t >= 85 -> Bv.RedText; t >= 70 -> Bv.Amber; else -> Bv.Text }
+    val rise = AppState.glassTempStart?.let { t - it }?.takeIf { it > 0 }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(end = 10.dp)) {
+        Icon(BvIcons.Thermo, "Température des lunettes", tint = color, modifier = Modifier.size(20.dp))
+        Text("$t°" + (rise?.let { " (+$it)" } ?: ""), style = MaterialTheme.typography.labelLarge, color = color)
     }
 }
 
