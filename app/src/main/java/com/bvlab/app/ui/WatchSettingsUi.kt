@@ -154,8 +154,7 @@ fun WatchDisplayCard() {
         val curP = WatchMore.raisePeriod?.let { periods.indexOf(it).takeIf { i -> i >= 0 } ?: -1 }
         Pick(listOf(0, 1, 2), curP, { listOf("Toujours", "7 h → 22 h", "8 h → 20 h")[it] }) { WatchMore.changeRaisePeriod(periods[it].first, periods[it].second) }
         WatchMore.raisePeriod?.takeIf { curP == -1 }?.let { Text("Actuellement ${hhmm(it.first)} → ${hhmm(it.second)}", style = MaterialTheme.typography.labelMedium, color = Bv.Muted) }
-        Label("Montre portée au poignet")
-        Pick(listOf(0, 1), WatchMore.hand, { if (it == 0) "Gauche" else "Droit" }) { WatchMore.changeHand(it) }
+        // Poignet (14 / 24) : accepté par la R60 mais sans effet constaté sur le lever du poignet → non affiché
         Label("Vibration")
         Pick(listOf(1, 2, 3), WatchMore.vibration, { listOf("", "Faible", "Moyenne", "Forte")[it] }) { WatchMore.setVibration(it) }
     }
