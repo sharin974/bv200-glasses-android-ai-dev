@@ -1,0 +1,53 @@
+package com.bvlab.app
+
+import android.os.Handler
+import android.os.Looper
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+data class FoundDevice(val name: String, val address: String, val rssi: Int, val looksLikeGlasses: Boolean)
+
+/** État observable par l'interface (Compose). Toujours modifié depuis le thread principal. */
+object AppState {
+    var bleState by mutableStateOf("Déconnecté")
+    var wifiState by mutableStateOf("—")
+    var glassIp by mutableStateOf<String?>(null)
+    var charging by mutableStateOf<Boolean?>(null)
+    var lastMedia by mutableStateOf("—")
+    var syncStatus by mutableStateOf("—")
+
+    var deviceName by mutableStateOf<String?>(null)
+    var deviceAddress by mutableStateOf<String?>(null)
+    var ssid by mutableStateOf("")
+    var password by mutableStateOf(Proto.HOTSPOT_PASSWORD)
+
+    var liveRunning by mutableStateOf(false)
+    var liveUrl by mutableStateOf("rtsp://127.0.0.1:8554/ch0")
+    var playerKey by mutableStateOf(0)
+
+    val devices = mutableStateListOf<FoundDevice>()
+}
+
+object Log {
+    val lines = mutableStateListOf<String>()
+    private val main = Handler(Looper.getMainLooper())
+    private val fmt = SimpleDateFormat("HH:mm:ss.SSS", Locale.FRANCE)
+
+    fun d(msg: String) {
+        val line = "${fmt.format(Date())}  $msg"
+        android.util.Log.d("BVLab", msg)
+        main.post {
+            lines.add(0, line)
+            while (lines.size > 600) lines.removeAt(lines.lastIndex)
+        }
+    }
+}
+
+fun ui(block: () -> Unit) {
+    if (Looper.myLooper() == Looper.getMainLooper()) block() else Handler(Looper.getMainLooper()).post(block)
+}

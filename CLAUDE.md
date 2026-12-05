@@ -1,0 +1,55 @@
+# Contexte projet — BV Lab
+
+Appli Android (Kotlin + Jetpack Compose) pour piloter les lunettes connectées **Blackview BV200**
+sans l'appli officielle HeyCyan (`com.glasssutdio.wear`). Le protocole a été retrouvé en
+décompilant l'APK officiel ; il n'est **pas encore validé** sur les vraies lunettes.
+
+Utilisateur : francophone, basé à La Réunion. Réponds en français.
+
+## Objectif final
+Une vraie appli « lunettes » pour la **pêche** (filmer les combats à la canne) :
+- photos/vidéos envoyées automatiquement dans la Galerie (sans ouvrir l'appli) ;
+- live feed caméra (dans l'appli + relais RTSP vers OBS via `adb forward` ou réseau local) ;
+- choix du mode vidéo : privilégier un 720p propre et large plutôt qu'un 1200p recadré ;
+- choix de l'IA déclenchée par le bouton assistant (Claude / ChatGPT / Gemini via API avec photo,
+  ou Google Assistant) ; réponse lue dans les haut-parleurs des lunettes ;
+- page aide-mémoire des boutons/gestes, personnalisable ;
+- mode pêche : gros bouton REC (écran verrouillé/notification), bips, durée longue,
+  transfert auto au retour/en charge, stabilisation après transfert (FFmpeg vidstab),
+  GPS du téléphone attaché aux prises ;
+- plus tard : relais live via le NUC de l'utilisateur (clé Wi-Fi USB + bleak + MediaMTX)
+  avec un bouton dans son panel admin d'overlays vMix.
+
+Étape actuelle : **appli de test** (ce dépôt) pour valider le protocole et récupérer des
+journaux (carte des boutons, modes vidéo, live, synchro, filmer en charge, chauffe).
+
+## Protocole (issu de la décompilation)
+- Service BLE `de5bf728-d711-4e47-af26-65e3012a5dc7`, écriture `…72a…`, notifications `…729…`.
+  Second service type UART `6e40fff0-…` (TX `6e400003`, RX `6e400002`), rôle inconnu.
+- Trame : `BC` | cmd | longueur u16 LE | CRC16-MODBUS (poly 0xA001, init 0xFFFF) u16 LE | contenu.
+  Sans contenu : longueur 0, CRC `FF FF`. MTU demandé 247.
+- Cmd `0x41` (contenus) : photo `02 01 01`, vidéo `02 01 02`, Wi-Fi P2P `02 01 04 01`,
+  Wi-Fi hotspot `02 01 04 02`, live P2P `02 01 14 01`, live hotspot `02 01 14 02`,
+  stop live `02 01 15 01`. Lecture réglages vidéo (écran officiel) : `01 02`, `01 06`,
+  `01 08 01`, `01 08 02`, `01 08 04`, `01 08 07` ; HDR `02 08 07 01/02`.
+  Réponse 0x41 : payload[1]=type, [2]=sous-cmd, [3]=code, [4]=état.
+- Cmd `0x42` contenu `00 00` envoyé par l'appli officielle (sync ?).
+- Notifications `0x73` (payload[0] = sous-type) : `01` compteurs médias (photos u16, vidéos u16,
+  audios u16, type u8) = « nouveau média » ; `05` charge (payload[2]==1) ; `08` IP des lunettes
+  (4 octets) ; `09` erreur ; `0B` événement.
+- Hotspot : SSID `<nomBLE>_<MAC BLE sans ":">` (nom tronqué à 20, suffixe 4 derniers MAC retiré
+  s'il est déjà présent), mot de passe codé en dur `123456789`. Connexion via WifiNetworkSpecifier.
+- Médias : `http://<ip>/files/media.config` (liste, une entrée par ligne) puis
+  `http://<ip>/files/<nom>`. Variante type 2 : `http://<ip>:80/storage/sd0/C/DCIM/1/vf_list.txt`.
+- Live : `rtsp://<ip>:8554/ch0`, RTSP sur TCP (l'appli officielle utilise libVLC `--rtsp-tcp`).
+- Les résolutions vidéo disponibles sont envoyées par les lunettes (listes horizontal/vertical,
+  avec fps). Capteur Sony IMX219 (4:3) : pas de vraie 4K, max ~1200p30.
+- Stabilisation faite côté téléphone dans l'appli officielle (paquet `stabilization`).
+
+## Code
+- `Protocol.kt` : trames, CRC, décodage, SSID. `GlassesBle.kt` : scan/connexion/file GATT.
+- `GlassesWifi.kt` : hotspot. `MediaSync.kt` : téléchargement → MediaStore (`Pictures/BV200`,
+  `Movies/BV200`). `RtspProxy.kt` : relais RTSP :8554 (réécrit les URL, copie le binaire `$`).
+- `Glasses.kt` : enchaînements (synchro, live). `MainActivity.kt` : UI de test + journal.
+- minSdk 29, targetSdk 35, AGP 8.7.3, Kotlin 2.0.21, Gradle 8.9, Media3 1.5.1.
+- Le projet n'a jamais été compilé : corriger les erreurs éventuelles à la première build.
