@@ -19,8 +19,11 @@ class WatchNotify : NotificationListenerService() {
     private val recent = LinkedHashMap<String, Long>()   // anti-doublons : texte déjà envoyé récemment
     private var ringingKey: String? = null
 
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+
+    // Traité sur le fil principal, comme tout le reste de la liaison montre
     override fun onNotificationPosted(sbn: StatusBarNotification) {
-        try { handle(sbn) } catch (e: Exception) { Log.d("⌚ Notification ignorée : $e") }
+        main.post { try { handle(sbn) } catch (e: Exception) { Log.d("⌚ Notification ignorée : $e") } }
     }
 
     private fun handle(sbn: StatusBarNotification) {
@@ -61,7 +64,7 @@ class WatchNotify : NotificationListenerService() {
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
-        if (sbn.key == ringingKey) { ringingKey = null; Watch.pushCallEnd() }
+        main.post { if (sbn.key == ringingKey) { ringingKey = null; Watch.pushCallEnd() } }
     }
 
     private fun appLabel(pkg: String) = try {
