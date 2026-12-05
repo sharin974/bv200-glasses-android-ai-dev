@@ -47,6 +47,10 @@ object AppState {
     var lastSyncAt by mutableStateOf(0L)
     var mediaVersion by mutableStateOf(0)       // incrémenté à chaque nouveau fichier enregistré (Galerie)
     var liveStarting by mutableStateOf(false)
+    // Notif 0x73 0B (toutes les ~3 s pendant vidéo / audio / Wi-Fi / live) : température des lunettes (supposée °C)
+    var glassTemp by mutableStateOf<Int?>(null)
+    var glassTempAt by mutableStateOf(0L)
+    var glassTempStart by mutableStateOf<Int?>(null)   // première valeur de la session (pour voir la montée)
 
     var aiPhoto by mutableStateOf<android.graphics.Bitmap?>(null)
     var aiPhotoStatus by mutableStateOf("—")

@@ -108,6 +108,11 @@ object Glasses {
                 if (p.size >= 7 && Proto.u16(p, 1) + Proto.u16(p, 3) + Proto.u16(p, 5) > 0) scheduleAutoSync()
             }
             5 -> { onCharging(p.size > 2 && Proto.u8(p, 2) == 1); if (p.size > 1) AppState.battery = Proto.u8(p, 1) }
+            11 -> if (p.size >= 2) {
+                val now = System.currentTimeMillis()
+                if (now - AppState.glassTempAt > 30_000) AppState.glassTempStart = Proto.u8(p, 1)   // nouvelle session
+                AppState.glassTemp = Proto.u8(p, 1); AppState.glassTempAt = now
+            }
             8 -> if (p.size >= 5) AppState.glassIp = (1..4).joinToString(".") { Proto.u8(p, it).toString() }
         }
     }
