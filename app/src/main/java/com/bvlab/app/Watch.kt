@@ -611,6 +611,8 @@ object Watch {
     }
 
     fun send(cmd: Int, payload: ByteArray = ByteArray(0), forceV1: Boolean = false) {
+        // La file GATT n'est pas protégée : tout passe par le fil principal (notifications, météo… arrivent d'autres fils)
+        if (Looper.myLooper() != Looper.getMainLooper()) { main.post { send(cmd, payload, forceV1) }; return }
         val g = gatt; val c = writeChar
         if (g == null || c == null) { Log.d("⌚ Pas connectée"); return }
         if (faceData != null && cmd != 0x6E && cmd != 0x38) { Log.d("⌚ Envoi du fond en cours : 0x%02X reporté".format(cmd)); return }
