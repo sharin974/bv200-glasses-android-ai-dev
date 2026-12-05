@@ -40,6 +40,18 @@ object MediaSync {
         }
     }
 
+    /** Enregistre une image reçue en mémoire dans Pictures/BV200. Renvoie le nom ou null. */
+    fun saveImage(ctx: Context, bytes: ByteArray, fileName: String): String? = try {
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+            put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, "Pictures/BV200")
+        }
+        val uri = ctx.contentResolver.insert(MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), values)!!
+        ctx.contentResolver.openOutputStream(uri)!!.use { it.write(bytes) }
+        fileName
+    } catch (e: Exception) { Log.d("Enregistrement $fileName échoué : $e"); null }
+
     fun resetHistory(ctx: Context) {
         ctx.getSharedPreferences("sync", Context.MODE_PRIVATE).edit().clear().apply()
         Log.d("Historique de synchro effacé (tout sera re-téléchargé)")

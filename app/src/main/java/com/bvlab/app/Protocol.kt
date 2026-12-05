@@ -25,6 +25,40 @@ object Proto {
     const val CMD_SYNC = 0x42      // envoyé par l'appli officielle (contenu 00 00)
     const val CMD_NOTIFY = 0x73    // notifications envoyées par les lunettes
     const val CMD_VOICE = 0x59     // micro (bouton IA) : 1 trame = 1 paquet Opus 16 kHz mono 20 ms
+    const val CMD_TIME = 0x40      // réglage date/heure (16 octets, BCD heure locale)
+    const val CMD_BATTERY = 0x42   // lecture batterie : `00 00` → [0]=%, [1]=1 si en charge
+    const val CMD_INFO = 0x43      // versions : `00 00` → 4 longueurs u16 LE puis textes UTF-8
+    const val CMD_CAPS = 0x47      // capacités : `01 00` → drapeaux (résolution, HDR, orientation…)
+    const val CMD_IMAGE = 0xFD     // photo IA (double appui bas) transférée en BLE, par morceaux
+
+    /** Demande du morceau `index` de la photo IA : `01 <index u16 LE>` (appli officielle). */
+    /**
+     * Trame de mise à l'heure (cmd 0x40), d'après l'appli officielle : AA MM JJ hh mm ss en BCD
+     * (heure locale + 1 s), langue, code fuseau = ((décalage h + 24) % 24) × 2 + 1, puis 01, puis 7 × 00.
+     */
+    fun timePayload(now: java.util.Calendar = java.util.Calendar.getInstance(), language: Int = languageCode()): ByteArray {
+        val c = (now.clone() as java.util.Calendar).apply { add(java.util.Calendar.SECOND, 1) }
+        fun bcd(v: Int) = (((v / 10) shl 4) or (v % 10)).toByte()
+        val offH = c.timeZone.getOffset(c.timeInMillis) / 3_600_000.0
+        val tz = Math.round(((offH + 24) % 24) * 2 + 1).toInt()
+        return byteArrayOf(
+            bcd(c.get(java.util.Calendar.YEAR) % 100), bcd(c.get(java.util.Calendar.MONTH) + 1),
+            bcd(c.get(java.util.Calendar.DAY_OF_MONTH)), bcd(c.get(java.util.Calendar.HOUR_OF_DAY)),
+            bcd(c.get(java.util.Calendar.MINUTE)), bcd(c.get(java.util.Calendar.SECOND)),
+            language.toByte(), tz.toByte(), 1, 0, 0, 0, 0, 0, 0, 0,
+        )
+    }
+
+    /** Langue des messages vocaux des lunettes (table de l'appli officielle ; fr=4 à confirmer). */
+    fun languageCode(lang: String = java.util.Locale.getDefault().language): Int = when (lang) {
+        "zh" -> 0; "en" -> 1; "el" -> 3; "fr" -> 4; "de" -> 5; else -> 1
+    }
+
+    /** Écriture de la durée max d'une vidéo : `02 02 <orientation> <secondes u16 LE>`. */
+    fun videoDuration(seconds: Int, orientation: Int = 1) =
+        byteArrayOf(2, 2, orientation.toByte(), (seconds and 0xFF).toByte(), (seconds shr 8).toByte())
+
+    fun imageRequest(index: Int) = byteArrayOf(1, (index and 0xFF).toByte(), (index shr 8).toByte())
 
     // Contenus connus pour CMD_GLASSES
     val PHOTO = byteArrayOf(2, 1, 1)
@@ -90,11 +124,23 @@ object Proto {
         val head = if (f.cmd < 0) "[${f.src}] brut" else "[${f.src}] 0x%02X".format(f.cmd)
         val base = "$head len=${p.size} : ${hex(if (f.cmd < 0) f.raw else p)}"
         val extra = when {
+            f.cmd == CMD_BATTERY && p.size >= 2 -> "→ batterie ${u8(p, 0)} % · charge : ${if (u8(p, 1) == 1) "OUI" else "non"}"
+            f.cmd == CMD_TIME -> "→ heure réglée (accusé)"
+            f.cmd == CMD_INFO -> deviceInfo(p)?.let { "→ versions : $it" } ?: ""
+            f.cmd == CMD_CAPS && p.size >= 9 -> "→ capacités : firmware v%02X · résolution=%s · HDR=%s · orientation=%s · authentification=%s".format(
+                u8(p, 0), yes(u8(p, 6) and 0x20), yes(u8(p, 8) and 0x04), yes(u8(p, 4) and 0x80), yes(u8(p, 8) and 0x40))
+            f.cmd == CMD_GLASSES && p.size >= 6 && u8(p, 0) == 1 && u8(p, 1) == 2 ->
+                "→ vidéo : orientation ${if (u8(p, 2) == 2) "verticale" else "horizontale"} · durée max ${u16(p, 3)} s · choix ${
+                    (0 until u8(p, 5)).filter { 6 + 2 * it + 1 < p.size }.joinToString("/") { "${u16(p, 6 + 2 * it)}" }} s"
+            f.cmd == CMD_GLASSES && p.size >= 5 && u8(p, 0) == 1 && u8(p, 1) == 6 -> "→ durée max audio ${u16(p, 3)} s"
+            f.cmd == CMD_GLASSES && p.size >= 5 && u8(p, 0) == 1 && u8(p, 1) == 8 -> resolutions(p)
+            f.cmd == CMD_GLASSES && p.isEmpty() -> "→ (réponse vide : non supporté ?)"
+            f.cmd == CMD_IMAGE && p.size >= 5 -> "→ photo IA : morceau ${u16(p, 3) + 1}/${u16(p, 1)} (${p.size - 5} octets)"
             f.cmd == CMD_NOTIFY && p.isNotEmpty() -> when (u8(p, 0)) {
                 1 -> if (p.size >= 8) "→ MÉDIAS : photos=${u16(p, 1)} vidéos=${u16(p, 3)} audios=${u16(p, 5)} type=${u8(p, 7)}" else "→ médias"
                 // Observé : 05 5E 00 puis 05 5D 00, 05 5C 00… → payload[1] = batterie en %
                 5 -> "→ batterie ${if (p.size > 1) u8(p, 1) else -1} % · charge : ${if (p.size > 2 && u8(p, 2) == 1) "OUI" else "non"}"
-                2 -> "→ double appui bas : reconnaissance d'image IA ?"
+                2 -> "→ double appui bas : photo IA prise"
                 3 -> "→ début capture voix (bouton IA)"
                 10 -> "→ fin capture voix"
                 18 -> if (p.size >= 5) "→ volume média ${u8(p, 4)}/${u8(p, 3)}" else "→ volumes"
@@ -122,6 +168,28 @@ object Proto {
         val sl = u16(p, 4); val pl = u16(p, 6)
         if (sl == 0 || 8 + sl + pl != p.size) return null
         return String(p, 8, sl, Charsets.UTF_8) to String(p, 8 + sl, pl, Charsets.UTF_8)
+    }
+
+    private fun yes(bit: Int) = if (bit != 0) "oui" else "non"
+
+    /** Réponse 0x43 : 4 longueurs u16 LE (payload[1..8]) puis firmware, matériel, firmware Wi-Fi, matériel Wi-Fi. */
+    fun deviceInfo(p: ByteArray): String? = try {
+        val lens = (0 until 4).map { u16(p, 1 + 2 * it) }
+        var o = 9
+        val names = listOf("firmware", "matériel", "Wi-Fi fw", "Wi-Fi hw")
+        lens.mapIndexed { i, l -> val t = String(p, o, l, Charsets.UTF_8); o += l; "${names[i]} $t" }.joinToString(" · ")
+    } catch (_: Exception) { null }
+
+    /** Réponse `01 08 <type> <index actuel> <N> <N × (larg u16, haut u16, fps u8, 3 octets)>`. */
+    private fun resolutions(p: ByteArray): String {
+        val kind = when (u8(p, 2)) { 1 -> "photo"; 2 -> "vidéo horizontale"; 4 -> "vidéo verticale"; 7 -> "HDR"; else -> "type ${u8(p, 2)}" }
+        if (u8(p, 2) == 7) return "→ HDR ${if (p.size > 3 && u8(p, 3) == 1) "activé" else "désactivé"}"
+        if (p.size < 5) return "→ résolutions $kind : ?"
+        val n = u8(p, 4)
+        val list = (0 until n).filter { 5 + 8 * it + 4 < p.size }.joinToString(", ") {
+            val o = 5 + 8 * it; "${it + 1}=${u16(p, o)}×${u16(p, o + 2)}@${u8(p, o + 4)}"
+        }
+        return "→ résolutions $kind (actuelle n°${u8(p, 3)}) : $list"
     }
 
     fun u8(b: ByteArray, i: Int) = b[i].toInt() and 0xFF

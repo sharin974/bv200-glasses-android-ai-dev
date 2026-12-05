@@ -18,6 +18,7 @@ object AppState {
     var wifiState by mutableStateOf("—")
     var glassIp by mutableStateOf<String?>(null)
     var charging by mutableStateOf<Boolean?>(null)
+    var battery by mutableStateOf<Int?>(null)
     var lastMedia by mutableStateOf("—")
     var syncStatus by mutableStateOf("—")
 
@@ -29,6 +30,9 @@ object AppState {
     var liveRunning by mutableStateOf(false)
     var liveUrl by mutableStateOf("rtsp://127.0.0.1:8554/ch0")
     var playerKey by mutableStateOf(0)
+
+    var aiPhoto by mutableStateOf<android.graphics.Bitmap?>(null)
+    var aiPhotoStatus by mutableStateOf("—")
 
     val devices = mutableStateListOf<FoundDevice>()
 }

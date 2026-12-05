@@ -40,6 +40,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -93,7 +94,7 @@ fun App() {
             Info("Lunettes", AppState.deviceName?.let { "$it (${AppState.deviceAddress})" } ?: "—")
             Info("Wi-Fi", AppState.wifiState)
             Info("IP lunettes", AppState.glassIp ?: "—")
-            Info("En charge", when (AppState.charging) { true -> "oui"; false -> "non"; null -> "?" })
+            Info("Batterie", "${AppState.battery?.let { "$it %" } ?: "?"} · en charge : ${when (AppState.charging) { true -> "oui"; false -> "non"; null -> "?" }}")
             Info("Médias (dernier évt)", AppState.lastMedia)
         }
 
@@ -117,6 +118,22 @@ fun App() {
                 OutlinedButton(onClick = { Glasses.cmd(byteArrayOf(2, 1, 8)) }) { Text("02 01 08 ?") }
                 OutlinedButton(onClick = { Proto.READ_SETTINGS.forEach { Glasses.cmd(it) } }) { Text("Lire réglages vidéo") }
                 OutlinedButton(onClick = { GlassesBle.send(Proto.CMD_SYNC, byteArrayOf(0, 0)) }) { Text("0x42 sync") }
+                OutlinedButton(onClick = { Glasses.fetchAiPhoto() }) { Text("Récupérer photo IA") }
+                OutlinedButton(onClick = { GlassesBle.send(Proto.CMD_TIME, Proto.timePayload()) }) { Text("Mettre à l'heure") }
+                OutlinedButton(onClick = { GlassesBle.send(Proto.CMD_CAPS, byteArrayOf(1, 0)) }) { Text("Capacités") }
+            }
+            Text("Durée max d'une vidéo :", fontSize = 12.sp)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for ((s, label) in listOf(60 to "1 min", 180 to "3 min", 540 to "9 min", 720 to "12 min")) {
+                    OutlinedButton(onClick = { Glasses.cmd(Proto.videoDuration(s)); Glasses.cmd(byteArrayOf(1, 2)) }) { Text(label) }
+                }
+            }
+            Info("Photo IA (double appui bas)", AppState.aiPhotoStatus)
+            AppState.aiPhoto?.let {
+                androidx.compose.foundation.Image(
+                    it.asImageBitmap(), contentDescription = "Photo IA",
+                    modifier = Modifier.fillMaxWidth().aspectRatio(it.width.toFloat() / it.height),
+                )
             }
             Text(
                 "Carte des boutons : appuie sur chaque bouton/geste des lunettes (court, long, double…) " +

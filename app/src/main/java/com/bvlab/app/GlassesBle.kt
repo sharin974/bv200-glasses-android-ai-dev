@@ -131,7 +131,7 @@ object GlassesBle {
                 writeChar = svc.getCharacteristic(Proto.WRITE)
                 svc.getCharacteristic(Proto.NOTIFY)?.let { enqueueNotify(g, it) }
                 g.getService(Proto.UART_SERVICE)?.getCharacteristic(Proto.UART_NOTIFY)?.let { enqueueNotify(g, it) }
-                enqueue { ui { AppState.bleState = "Prêt"; Log.d("✅ Prêt — notifications actives"); busy = false; next() } }
+                enqueue { ui { AppState.bleState = "Prêt"; Log.d("✅ Prêt — notifications actives"); busy = false; next(); onReady?.invoke() } }
             }
         }
 
@@ -188,6 +188,9 @@ object GlassesBle {
     }
 
     // ---------- Envoi ----------
+
+    /** Appelé (thread principal) quand la connexion est prête. */
+    var onReady: (() -> Unit)? = null
 
     fun send(cmd: Int, payload: ByteArray?) {
         val g = gatt; val c = writeChar
