@@ -63,6 +63,7 @@ class GlassesService : Service() {
         }
         // Reconnexion aux dernières lunettes si besoin (ex. service relancé par le système)
         if (!GlassesBle.isReady && !GlassesBle.isConnecting) Glasses.reconnectLast()
+        Watch.reconnectLast()
         return START_STICKY
     }
 

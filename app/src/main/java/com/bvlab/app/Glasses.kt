@@ -16,6 +16,7 @@ object Glasses {
         app = c.applicationContext
         GlassesBle.init(app)
         Assistant.init(app)
+        Watch.init(app)
         GlassesBle.listeners.add(::onFrame)
         GlassesBle.onReady = ::onConnected
     }

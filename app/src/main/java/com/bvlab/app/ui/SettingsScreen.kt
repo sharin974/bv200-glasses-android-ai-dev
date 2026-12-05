@@ -137,6 +137,15 @@ fun SettingsScreen(onBack: () -> Unit, go: (Screen) -> Unit) {
                 if (!ready) Text("Connectez les lunettes pour changer la durée.", style = MaterialTheme.typography.labelMedium, color = Bv.Muted)
             }
 
+            SectionLabel("Autres appareils")
+            RowsCard({
+                ListRow("Montre (bêta)", BvIcons.Watch, when {
+                    com.bvlab.app.Watch.ready -> "${com.bvlab.app.Watch.name ?: "Montre"} · connectée" + (com.bvlab.app.Watch.hr?.let { " · $it${NNBSP}bpm" } ?: "")
+                    com.bvlab.app.Watch.name != null -> "${com.bvlab.app.Watch.name} · ${com.bvlab.app.Watch.state.lowercase()}"
+                    else -> "Fréquence cardiaque · Blackview R60 et montres MoYoung"
+                }, onClick = { go(Screen.Watch) }) { ChevronEnd() }
+            })
+
             SectionLabel("À propos")
             RowsCard(
                 { ListRow("BV Lab", BvIcons.Info, "Version $version") },

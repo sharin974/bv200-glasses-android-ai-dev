@@ -1,0 +1,372 @@
+package com.bvlab.app
+
+import android.annotation.SuppressLint
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothGatt
+import android.bluetooth.BluetoothGattCallback
+import android.bluetooth.BluetoothGattCharacteristic
+import android.bluetooth.BluetoothGattDescriptor
+import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothProfile
+import android.bluetooth.le.ScanCallback
+import android.bluetooth.le.ScanResult
+import android.bluetooth.le.ScanSettings
+import android.content.Context
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.ParcelUuid
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+import java.util.UUID
+
+/**
+ * Montre Blackview R60 (kit MoYoung « CRP », voir docs/montre-r60.md) : connexion BLE à côté des lunettes,
+ * mise à l'heure, batterie, fréquence cardiaque (FC) en direct, FC « à la journée », mesure forcée régulière
+ * (pour que l'écran de la montre affiche une valeur à jour) et journal des mesures.
+ */
+@SuppressLint("MissingPermission")
+@Suppress("DEPRECATION")
+object Watch {
+    // ---------------------------------------------------------------- état observable (interface)
+    var state by mutableStateOf("Pas de montre")
+    var ready by mutableStateOf(false)
+    var name by mutableStateOf<String?>(null)
+    var battery by mutableStateOf<Int?>(null)
+    var protocol by mutableStateOf("?")
+    var hr by mutableStateOf<Int?>(null)              // dernière FC reçue (bpm)
+    var hrAt by mutableStateOf(0L)
+    var dayInterval by mutableStateOf<Int?>(null)     // FC à la journée : minutes (0 = arrêt), lu sur la montre
+    var measuring by mutableStateOf(false)
+    var continuous by mutableStateOf(false)
+    val found = mutableStateListOf<FoundDevice>()
+    /** FC des dernières heures (heure, bpm), pour le petit graphique. */
+    val history = mutableStateListOf<Pair<Long, Int>>()
+
+    // ---------------------------------------------------------------- GATT
+    private fun u(short: String): UUID = UUID.fromString("0000$short-0000-1000-8000-00805f9b34fb")
+    private val SVC = u("feea"); private val WRITE = u("fee2"); private val NOTIFY = u("fee3")
+    private val HR_SVC = u("180d"); private val HR_CHAR = u("2a37")
+    private val BAT_SVC = u("180f"); private val BAT_CHAR = u("2a19")
+    private val DIS_SVC = u("180a"); private val MANUF = u("2a29")
+    private val CCCD = u("2902")
+
+    private lateinit var ctx: Context
+    private val main = Handler(Looper.getMainLooper())
+    private var gatt: BluetoothGatt? = null
+    private var writeChar: BluetoothGattCharacteristic? = null
+    private var v1 = true            // protocole V1 (morceaux de 20 octets, b2 = 0x10) tant qu'on ne sait pas
+    private var chunk = 20
+    private var userDisconnect = false
+    private val queue = ArrayDeque<() -> Unit>()
+    private var busy = false
+    private var rx: ByteArray? = null; private var rxLen = 0
+    private var waitWriteCb = false   // écriture avec accusé en cours (sinon : pause fixe, pas de rappel attendu)
+
+    fun init(c: Context) {
+        if (::ctx.isInitialized) return
+        ctx = c.applicationContext
+        Settings.watch(ctx)?.let { name = it.second; state = "Déconnectée" }
+    }
+
+    private val adapter get() = (ctx.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager).adapter
+
+    // ---------------------------------------------------------------- scan
+
+    private val scanCb = object : ScanCallback() {
+        override fun onScanResult(callbackType: Int, r: ScanResult) {
+            val n = r.scanRecord?.deviceName ?: r.device.name ?: return
+            val moyoung = r.scanRecord?.serviceUuids.orEmpty().any { it == ParcelUuid(SVC) }
+            val looks = moyoung || n.contains("R60", true) || n.contains("watch", true) || n.contains("band", true)
+            val d = FoundDevice(n, r.device.address, r.rssi, looks)
+            ui {
+                val l = found.filter { it.address != d.address } + d
+                found.clear(); found.addAll(l.sortedWith(compareByDescending<FoundDevice> { it.looksLikeGlasses }.thenByDescending { it.rssi }))
+            }
+        }
+    }
+
+    fun startScan() {
+        val s = adapter?.bluetoothLeScanner ?: return
+        found.clear()
+        s.startScan(null, ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(), scanCb)
+        state = "Recherche…"
+        main.postDelayed({ stopScan() }, 10_000)
+    }
+
+    fun stopScan() {
+        try { adapter?.bluetoothLeScanner?.stopScan(scanCb) } catch (_: Exception) {}
+        if (state == "Recherche…") state = if (Settings.watch(ctx) != null) "Déconnectée" else "Pas de montre"
+    }
+
+    // ---------------------------------------------------------------- connexion
+
+    fun connect(address: String, n: String?, auto: Boolean = false) {
+        stopScan(); close()
+        userDisconnect = false
+        Settings.setWatch(ctx, address, n)
+        name = n
+        val dev: BluetoothDevice = adapter?.getRemoteDevice(address) ?: return
+        state = if (auto) "En attente de la montre…" else "Connexion…"
+        Log.d("⌚ Connexion${if (auto) " automatique" else ""} à la montre $n ($address)")
+        gatt = dev.connectGatt(ctx, auto, cb, BluetoothDevice.TRANSPORT_LE)
+    }
+
+    /** Reconnexion à la montre enregistrée (service en arrière-plan). */
+    fun reconnectLast() {
+        if (gatt != null || userDisconnect) return
+        Settings.watch(ctx)?.let { connect(it.first, it.second, auto = true) }
+    }
+
+    fun disconnect() { userDisconnect = true; close(); state = "Déconnectée" }
+
+    fun forget() { disconnect(); Settings.setWatch(ctx, null, null); name = null; state = "Pas de montre" }
+
+    private fun close() {
+        stopForcedMeasure()
+        gatt?.let { try { it.disconnect(); it.close() } catch (_: Exception) {} }
+        gatt = null; writeChar = null; ready = false
+        queue.clear(); busy = false; rx = null
+    }
+
+    private val cb = object : BluetoothGattCallback() {
+        override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) = ui {
+            if (newState == BluetoothProfile.STATE_CONNECTED) {
+                state = "Connectée, découverte…"
+                Log.d("⌚ Connectée (status=$status)")
+                g.discoverServices()
+            } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
+                Log.d("⌚ Déconnectée (status=$status)")
+                try { g.close() } catch (_: Exception) {}
+                if (g == gatt) { gatt = null; writeChar = null; ready = false; queue.clear(); busy = false }
+                state = "Déconnectée"
+                if (!userDisconnect && GlassesService.running) main.postDelayed({ reconnectLast() }, 3_000)
+            }
+        }
+
+        override fun onServicesDiscovered(g: BluetoothGatt, status: Int) = ui {
+            val svc = g.getService(SVC)
+            if (svc == null) {
+                Log.d("⌚ Service MoYoung FEEA introuvable : services = ${g.services.joinToString { it.uuid.toString().substring(4, 8) }}")
+                state = "Montre non reconnue"; return@ui
+            }
+            writeChar = svc.getCharacteristic(WRITE)
+            svc.getCharacteristic(NOTIFY)?.let { notifyOn(g, it) }
+            g.getService(HR_SVC)?.getCharacteristic(HR_CHAR)?.let { notifyOn(g, it) }
+            g.getService(BAT_SVC)?.getCharacteristic(BAT_CHAR)?.let { notifyOn(g, it); read(g, it) }
+            g.getService(DIS_SVC)?.getCharacteristic(MANUF)?.let { read(g, it) }
+            enqueue { busy = false; onConnected(g) }
+        }
+
+        override fun onMtuChanged(g: BluetoothGatt, mtu: Int, status: Int) = ui {
+            chunk = ((minOf(mtu, 250) - 3) / 4 * 4).coerceAtLeast(20)
+            Log.d("⌚ MTU $mtu → morceaux de $chunk octets"); busy = false; next()
+        }
+
+        override fun onDescriptorWrite(g: BluetoothGatt, d: BluetoothGattDescriptor, status: Int) = ui { busy = false; next() }
+        override fun onCharacteristicWrite(g: BluetoothGatt, c: BluetoothGattCharacteristic, status: Int) = ui {
+            if (status != BluetoothGatt.GATT_SUCCESS) Log.d("⌚ Écriture échouée ($status)")
+            if (waitWriteCb) { waitWriteCb = false; main.postDelayed({ busy = false; next() }, 30) }
+        }
+
+        override fun onCharacteristicRead(g: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray, status: Int) { onRead(c, value.copyOf()) }
+        @Deprecated("Deprecated in Java")
+        override fun onCharacteristicRead(g: BluetoothGatt, c: BluetoothGattCharacteristic, status: Int) { if (Build.VERSION.SDK_INT < 33) onRead(c, c.value?.copyOf() ?: ByteArray(0)) }
+
+        override fun onCharacteristicChanged(g: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray) = onData(c.uuid, value.copyOf())
+        @Deprecated("Deprecated in Java")
+        override fun onCharacteristicChanged(g: BluetoothGatt, c: BluetoothGattCharacteristic) { onData(c.uuid, c.value?.copyOf() ?: return) }
+    }
+
+    private fun onRead(c: BluetoothGattCharacteristic, v: ByteArray) = ui {
+        when (c.uuid) {
+            BAT_CHAR -> if (v.isNotEmpty()) battery = v[0].toInt() and 0xFF
+            MANUF -> { val s = String(v).trim(); Log.d("⌚ Fabricant : $s"); detectProtocol(s) }
+        }
+        busy = false; next()
+    }
+
+    private fun detectProtocol(s: String) {
+        val newV1 = !(s.contains("MOYOUNG-V2") || s.contains("MOYOUNG-V3"))
+        protocol = when { s.contains("V3") -> "V3"; s.contains("V2") -> "V2"; else -> "V1" }
+        if (v1 && !newV1) {
+            v1 = false
+            gatt?.let { g -> enqueue { if (!g.requestMtu(512)) { busy = false; next() } } }
+        }
+    }
+
+    private fun onConnected(g: BluetoothGatt) {
+        Log.d("⌚ Prêt (protocole $protocol)")
+        ready = true; state = "Connectée"
+        send(0x5A, byteArrayOf(0), forceV1 = true)       // version du protocole
+        main.postDelayed({
+            syncTime()
+            send(0x2F)                                    // réglage FC à la journée
+            startForcedMeasureIfEnabled()
+        }, 800)
+    }
+
+    // ---------------------------------------------------------------- réception
+
+    private fun onData(uuid: UUID, v: ByteArray) = ui {
+        when (uuid) {
+            HR_CHAR -> if (v.size >= 2) {
+                // FC standard : octet 1 = bpm ; 4 octets ≠ 1024 en fin = intervalle RR (VFC), ignoré
+                val rr = v.size >= 4 && (((v[2].toInt() and 0xFF) shl 8) or (v[3].toInt() and 0xFF)) != 1024
+                if (!rr) onHr(v[1].toInt() and 0xFF, "direct")
+            }
+            BAT_CHAR -> if (v.isNotEmpty()) battery = v[0].toInt() and 0xFF
+            NOTIFY -> assemble(v)
+        }
+    }
+
+    private fun assemble(v: ByteArray) {
+        if (rx == null) {
+            if (v.size < 5 || v[0] != 0xFE.toByte() || v[1] != 0xEA.toByte()) { Log.d("⌚ ← ignoré ${Proto.hex(v)}"); return }
+            val b2 = v[2].toInt() and 0xFF; val b3 = v[3].toInt() and 0xFF
+            rxLen = if (b2 == 0x10) b3 else ((b2 and 1) shl 8) or b3
+            rx = v
+        } else rx = rx!! + v
+        val f = rx!!
+        if (f.size < rxLen) return
+        rx = null
+        onFrame(f[4].toInt() and 0xFF, f.copyOfRange(5, f.size))
+    }
+
+    private fun onFrame(cmd: Int, p: ByteArray) {
+        Log.d("⌚ ← 0x%02X %s".format(cmd, Proto.hex(p)))
+        when (cmd) {
+            0x5A -> if (p.size > 1) { val s = String(p, 1, p.size - 1).trim(); Log.d("⌚ Version : $s"); detectProtocol(s) }
+            0x6D -> if (p.isNotEmpty()) {
+                val bpm = p[0].toInt() and 0xFF
+                if (bpm in 40..200) onHr(bpm, "mesure"); measuring = false; main.removeCallbacks(measureTimeout)
+            }
+            0x68 -> if (p.size >= 2 && p[1].toInt() != 1) onHr(p[0].toInt() and 0xFF, "continu")
+            0x2F -> if (p.isNotEmpty()) dayInterval = (p[0].toInt() and 0xFF) * 5
+        }
+    }
+
+    private fun onHr(bpm: Int, source: String) {
+        if (bpm !in 30..220) return
+        hr = bpm; hrAt = System.currentTimeMillis()
+        history.add(hrAt to bpm)
+        while (history.isNotEmpty() && hrAt - history.first().first > 6 * 3600_000L) history.removeAt(0)
+        Log.d("⌚ ❤ $bpm bpm ($source)")
+        journal(bpm, source)
+    }
+
+    /** Journal CSV : files/fc/AAAA-MM-JJ.csv (heure;bpm;source). */
+    private fun journal(bpm: Int, source: String) {
+        try {
+            val now = Date()
+            val dir = File(ctx.filesDir, "fc").apply { mkdirs() }
+            File(dir, SimpleDateFormat("yyyy-MM-dd", Locale.US).format(now) + ".csv")
+                .appendText("${SimpleDateFormat("HH:mm:ss", Locale.US).format(now)};$bpm;$source\n")
+        } catch (_: Exception) {}
+    }
+
+    // ---------------------------------------------------------------- commandes
+
+    /** Trame MoYoung : FE EA | b2 | long. | cmd | contenu (longueur = contenu + 5), sans CRC. */
+    private fun frame(cmd: Int, payload: ByteArray, forceV1: Boolean): ByteArray {
+        val len = payload.size + 5
+        val b2 = if (v1 || forceV1) 0x10 else 0x20 + (len shr 8)
+        return byteArrayOf(0xFE.toByte(), 0xEA.toByte(), b2.toByte(), (len and 0xFF).toByte(), cmd.toByte()) + payload
+    }
+
+    fun send(cmd: Int, payload: ByteArray = ByteArray(0), forceV1: Boolean = false) {
+        val g = gatt; val c = writeChar
+        if (g == null || c == null) { Log.d("⌚ Pas connectée"); return }
+        val f = frame(cmd, payload, forceV1)
+        Log.d("⌚ → ${Proto.hex(f)}")
+        val size = if (v1 || forceV1) 20 else chunk
+        // V1 : sans accusé (comme l'appli officielle) ; sinon avec accusé si la caractéristique le permet
+        val canAck = c.properties and BluetoothGattCharacteristic.PROPERTY_WRITE != 0
+        val canNoAck = c.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE != 0
+        val type = if ((v1 && canNoAck) || !canAck) BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE else BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+        var i = 0
+        while (i < f.size) {
+            val part = f.copyOfRange(i, minOf(i + size, f.size))
+            enqueue {
+                val noResp = type == BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
+                waitWriteCb = !noResp
+                val ok = if (Build.VERSION.SDK_INT >= 33) g.writeCharacteristic(c, part, type) == BluetoothGatt.GATT_SUCCESS
+                else { c.writeType = type; c.value = part; g.writeCharacteristic(c) }
+                if (!ok) { Log.d("⌚ Écriture refusée"); waitWriteCb = false; busy = false; next() }
+                else if (noResp) main.postDelayed({ busy = false; next() }, 40)
+            }
+            i += size
+        }
+    }
+
+    /** Mise à l'heure : heure locale « lue comme GMT+8 », gros-boutiste, puis le fuseau (décalage UTC en s, petit-boutiste). */
+    fun syncTime() {
+        val now = System.currentTimeMillis()
+        val offset = TimeZone.getDefault().getOffset(now)
+        val t = ((now + offset) / 1000 - 8 * 3600).toInt()
+        send(0x31, byteArrayOf((t shr 24).toByte(), (t shr 16).toByte(), (t shr 8).toByte(), t.toByte(), 8))
+        val o = offset / 1000
+        send(0xBB, byteArrayOf(7, 0, o.toByte(), (o shr 8).toByte(), (o shr 16).toByte(), (o shr 24).toByte()))
+    }
+
+    /** FC à la journée : 0 (arrêt), 5, 10, 20 ou 30 min (l'appli officielle n'en propose pas d'autre). */
+    fun setDayInterval(minutes: Int) {
+        send(0x1F, byteArrayOf((minutes / 5).toByte()))
+        main.postDelayed({ send(0x2F) }, 500)
+    }
+
+    /** Mesure ponctuelle : la montre mesure et affiche le résultat ; valeurs en direct sur 2A37, résultat en 0x6D. */
+    fun measureOnce() {
+        if (!ready) return
+        measuring = true
+        send(0x6D, byteArrayOf(0))
+        main.removeCallbacks(measureTimeout); main.postDelayed(measureTimeout, 60_000)
+    }
+    private val measureTimeout = Runnable { if (measuring) { send(0x6D, byteArrayOf(0xFF.toByte())); measuring = false } }
+
+    /** Mode continu (sport) : FC en direct jusqu'à l'arrêt. Pas proposé par iowoFit : à tester. */
+    fun toggleContinuous(on: Boolean) {
+        send(0x68, byteArrayOf(if (on) 0 else 0xFF.toByte()))
+        continuous = on
+    }
+
+    // ---------------------------------------------------------------- mesure forcée régulière
+
+    private val forced = object : Runnable {
+        override fun run() {
+            val min = Settings.watchForceMinutes(ctx)
+            if (min <= 0 || !ready) return
+            measureOnce()
+            main.postDelayed(this, min * 60_000L)
+        }
+    }
+
+    fun startForcedMeasureIfEnabled() {
+        main.removeCallbacks(forced)
+        if (Settings.watchForceMinutes(ctx) > 0) main.postDelayed(forced, 3_000)
+    }
+
+    private fun stopForcedMeasure() { main.removeCallbacks(forced) }
+
+    // ---------------------------------------------------------------- file GATT (une opération à la fois)
+
+    private fun enqueue(op: () -> Unit) { queue.addLast(op); next() }
+    private fun next() { if (busy) return; val op = queue.removeFirstOrNull() ?: return; busy = true; op() }
+
+    private fun read(g: BluetoothGatt, c: BluetoothGattCharacteristic) = enqueue { if (!g.readCharacteristic(c)) { busy = false; next() } }
+
+    private fun notifyOn(g: BluetoothGatt, c: BluetoothGattCharacteristic) = enqueue {
+        g.setCharacteristicNotification(c, true)
+        val d = c.getDescriptor(CCCD) ?: run { busy = false; next(); return@enqueue }
+        val ok = if (Build.VERSION.SDK_INT >= 33) g.writeDescriptor(d, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE) == BluetoothGatt.GATT_SUCCESS
+        else { d.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE; g.writeDescriptor(d) }
+        if (!ok) { busy = false; next() }
+    }
+}

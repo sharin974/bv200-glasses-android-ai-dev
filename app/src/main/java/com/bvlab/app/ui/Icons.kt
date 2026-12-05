@@ -71,5 +71,7 @@ object BvIcons {
     val Folder by lazy { icon("folder", "M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z") }
     val Stack by lazy { icon("stack", "M12 3l9 5-9 5-9-5z", "M3 13l9 5 9-5") }
     val Upload by lazy { icon("upload", "M12 20V9M7 14l5-5 5 5M5 4h14") }
+    val Heart by lazy { icon("heart", "M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z") }
+    val Watch by lazy { icon("watch", "M8 6h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zM9 6l1-3h4l1 3M9 18l1 3h4l1-3M12 10v2l1.5 1") }
     val Thermo by lazy { icon("thermo", "M10 14V5a2 2 0 0 1 4 0v9a4 4 0 1 1-4 0z") }
 }
