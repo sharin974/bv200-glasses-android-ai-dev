@@ -65,6 +65,8 @@ object Proto {
     val VIDEO_START = byteArrayOf(2, 1, 2)
     val WIFI_P2P = byteArrayOf(2, 1, 4, 1)
     val WIFI_HOTSPOT = byteArrayOf(2, 1, 4, 2)
+    /** Éteint le Wi-Fi des lunettes (envoyé par l'appli officielle à la fin de la synchro). */
+    val WIFI_OFF = byteArrayOf(2, 1, 9)
     val LIVE_P2P = byteArrayOf(2, 1, 20, 1)
     val LIVE_HOTSPOT = byteArrayOf(2, 1, 20, 2)
     val LIVE_STOP = byteArrayOf(2, 1, 21, 1)

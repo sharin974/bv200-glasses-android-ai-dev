@@ -58,6 +58,12 @@ l'usage perso de l'utilisateur : en faire un mode / des options, pas le cœur du
   cmd `0x53`, licence via `0x55`. Sinon recadrage 80 % par l'image. **BV200 : capacité `useGyro` absente
   (0x47 payload[4] bit 4 = 0) et MP4 sans `Thisadir`** → pas de données gyro, l'appli officielle ne doit
   pas stabiliser ces fichiers. Pour BV Lab : stabilisation par l'image (FFmpeg vidstab) + export 720p.
+- **Éteindre le Wi-Fi des lunettes : `0x41 02 01 09`** (envoyé par l'appli officielle en fin de synchro ;
+  validé : les notifs `73 0B` s'arrêtent). Sans ça le Wi-Fi reste allumé, chauffe et vide la batterie.
+- Notif `73 01` = médias **pas encore transférés** (remis à 0 après synchro) ; ~1 min après la fin d'une
+  synchro les lunettes envoient `73 09 FF 02` puis `73 01` à 0 → ne déclencher le transfert auto que si > 0.
+- `media.config` vide : les lunettes ferment la connexion (« unexpected end of stream ») = 0 fichier.
+- Pas de trame « lunettes portées / retirées » observée en les mettant / retirant.
 - Photo IA validée : vignette **384×288** (~15 Ko, 15 morceaux, 1,7 s).
 - Voix bouton IA : cmd `0x59` = paquets Opus 16 kHz mono 20 ms (voir docs/boutons.md).
 - Live : serveur « AW RTSP Streaming » (live555), H.264 Main **1600×1200 30 i/s** + AAC 8 kHz mono.

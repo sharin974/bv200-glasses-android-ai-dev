@@ -87,7 +87,8 @@ object Glasses {
             10 -> saveVoice()
             1 -> {
                 if (p.size >= 7) AppState.lastMedia = "photos ${Proto.u16(p, 1)} · vidéos ${Proto.u16(p, 3)} · audios ${Proto.u16(p, 5)}"
-                scheduleAutoSync()
+                // Les compteurs = médias pas encore transférés (remis à 0 après une synchro).
+                if (p.size >= 7 && Proto.u16(p, 1) + Proto.u16(p, 3) + Proto.u16(p, 5) > 0) scheduleAutoSync()
             }
             5 -> { AppState.charging = p.size > 2 && Proto.u8(p, 2) == 1; if (p.size > 1) AppState.battery = Proto.u8(p, 1) }
             8 -> if (p.size >= 5) AppState.glassIp = (1..4).joinToString(".") { Proto.u8(p, it).toString() }
@@ -192,7 +193,7 @@ object Glasses {
                     AppState.wifiState = "Connecté"
                     waitIp(net, 0, then)
                 },
-                onFail = { AppState.wifiState = "Échec : $it"; if (syncing) { AppState.syncStatus = "Échec Wi-Fi"; endSync() } })
+                onFail = { AppState.wifiState = "Échec : $it"; wifiOff(); if (syncing) { AppState.syncStatus = "Échec Wi-Fi"; endSync() } })
         }
     }
 
@@ -217,13 +218,19 @@ object Glasses {
         openWifi(Proto.WIFI_HOTSPOT) { net, ip ->
             thread(name = "sync") {
                 MediaSync.run(app, net, ip)
-                ui { GlassesWifi.disconnect(app); AppState.wifiState = "Déconnecté (synchro finie)"; endSync() }
+                ui { wifiOff(); AppState.wifiState = "Déconnecté (synchro finie)"; endSync() }
             }
         }
     }
 
     private val syncWatchdog = Runnable {
-        if (syncing) { Log.d("⚠ Synchro bloquée, abandon"); GlassesWifi.disconnect(app); AppState.syncStatus = "Échec (délai dépassé)"; endSync() }
+        if (syncing) { Log.d("⚠ Synchro bloquée, abandon"); wifiOff(); AppState.syncStatus = "Échec (délai dépassé)"; endSync() }
+    }
+
+    /** Coupe notre connexion au hotspot et éteint le Wi-Fi des lunettes (sinon il reste allumé et chauffe). */
+    private fun wifiOff() {
+        GlassesWifi.disconnect(app)
+        if (GlassesBle.isReady) cmd(Proto.WIFI_OFF)
     }
 
     private fun endSync() { syncing = false; main.removeCallbacks(syncWatchdog) }
@@ -243,14 +250,14 @@ object Glasses {
         AppState.liveRunning = false
         RtspProxy.stop()
         if (GlassesBle.isReady) cmd(Proto.LIVE_STOP)
-        GlassesWifi.disconnect(app)
+        wifiOff()
         AppState.wifiState = "Déconnecté"
     }
 
     fun disconnectWifi() {
         RtspProxy.stop()
         AppState.liveRunning = false
-        GlassesWifi.disconnect(app)
+        wifiOff()
         AppState.wifiState = "Déconnecté"
     }
 }

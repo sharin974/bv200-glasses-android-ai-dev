@@ -16,7 +16,9 @@ object MediaSync {
         try {
             val listUrl = "http://$ip/files/media.config"
             Log.d("GET $listUrl")
-            val text = open(net, listUrl).inputStream.bufferedReader().use { it.readText() }
+            // Liste vide : les lunettes ferment la connexion sans réponse (« unexpected end of stream »).
+            val text = try { open(net, listUrl).inputStream.bufferedReader().use { it.readText() } }
+                catch (e: java.io.IOException) { if (e.message?.contains("end of stream") == true) "" else throw e }
             val names = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
             Log.d("media.config : ${names.size} entrée(s)")
             names.take(5).forEach { Log.d("   · $it") }
