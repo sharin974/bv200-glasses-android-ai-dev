@@ -3,7 +3,7 @@
 > 🤖 **Projet développé avec l'IA.** Le code, la documentation et l'analyse du protocole ont été
 > écrits en grande partie par une IA (**Claude**, d'Anthropic, via Claude Code), sous la
 > direction et avec les tests d'un humain. Relisez le code avant de l'utiliser : il peut contenir
-> des erreurs, et il n'a **pas encore été compilé ni testé sur de vraies lunettes**.
+> des erreurs : il compile, mais n'a **pas encore été testé sur de vraies lunettes**.
 
 Appli Android de **test** pour valider le protocole des lunettes sans passer par HeyCyan :
 connexion Bluetooth, commandes (photo, vidéo), synchro directe vers la Galerie, live feed RTSP
@@ -24,12 +24,15 @@ transfert automatique vers la Galerie, live vers OBS, choix du mode vidéo, assi
 **Recommandé : Android Studio** → *Open* → dossier `BVLab` → attendre la synchro Gradle → ▶ Run
 (téléphone en débogage USB).
 
-**VS Code / ligne de commande** (JDK 17 + Android SDK installés, `ANDROID_HOME` défini) :
+**VS Code / ligne de commande** (JDK 17+ et Android SDK installés ; créer `local.properties`
+avec `sdk.dir=C:/Users/<vous>/AppData/Local/Android/Sdk` si `ANDROID_HOME` n'est pas défini) :
 
 ```bash
-gradle wrapper --gradle-version 8.9   # une seule fois, génère ./gradlew
-./gradlew installDebug                # Windows : gradlew.bat installDebug
+./gradlew assembleDebug   # APK : app/build/outputs/apk/debug/app-debug.apk
+./gradlew installDebug    # installe sur le téléphone branché (Windows : gradlew.bat …)
 ```
+
+Les APK compilés ne sont pas versionnés (voir `.gitignore`).
 
 ## Utilisation
 

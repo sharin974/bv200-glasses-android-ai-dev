@@ -52,4 +52,5 @@ journaux (carte des boutons, modes vidéo, live, synchro, filmer en charge, chau
   `Movies/BV200`). `RtspProxy.kt` : relais RTSP :8554 (réécrit les URL, copie le binaire `$`).
 - `Glasses.kt` : enchaînements (synchro, live). `MainActivity.kt` : UI de test + journal.
 - minSdk 29, targetSdk 35, AGP 8.7.3, Kotlin 2.0.21, Gradle 8.9, Media3 1.5.1.
-- Le projet n'a jamais été compilé : corriger les erreurs éventuelles à la première build.
+- Compile avec `./gradlew assembleDebug` (wrapper Gradle 8.9 inclus, JDK 21 OK). APK non versionnés.
+- Dépôt public : https://github.com/sharin974/bv200-glasses-android-ai-dev (GPL-3.0).
