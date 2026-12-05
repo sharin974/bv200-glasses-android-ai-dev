@@ -57,8 +57,11 @@ La colonne « Trame BLE » est à remplir pendant les tests : faire le geste, pu
 | `0B` | `0B 2B` | toutes les ~3 s pendant vidéo / audio / Wi-Fi : température ? |
 | `12` | `12 01 00 10 0C 02 00 0F 0F 03 00 10 0A 01` | volumes : 3 × (canal, min, max, valeur) + octet final ; canal 1 = média (0-16) |
 
-Commande `0x59` (40 octets, ~40/s) : flux audio du micro pendant la capture voix. Commence souvent
-par `4B 41` / `48` → probablement des paquets **Opus** (SILK 16 kHz). À décoder pour l'assistant IA.
+Commande `0x59` : flux audio du micro pendant la capture voix — **confirmé : 1 trame = 1 paquet Opus**
+(TOC `4B`/`48` = config 9, SILK large bande **16 kHz mono, 20 ms**), complété à 40 octets par le
+bourrage Opus (`4B 41 <nb octets de bourrage>`). ~50 paquets/s. Mis dans un conteneur Ogg, FFmpeg le
+décode sans erreur (test : 239 paquets = 4,8 s de voix). Utilisable tel quel pour la reconnaissance
+vocale / l'assistant IA (ou décodé en PCM via `MediaCodec` « audio/opus »).
 
 ## Voyant (charge magnétique)
 

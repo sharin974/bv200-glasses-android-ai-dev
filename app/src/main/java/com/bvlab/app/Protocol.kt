@@ -24,7 +24,7 @@ object Proto {
     const val CMD_GLASSES = 0x41   // commandes appareil (photo, vidéo, Wi-Fi, live…)
     const val CMD_SYNC = 0x42      // envoyé par l'appli officielle (contenu 00 00)
     const val CMD_NOTIFY = 0x73    // notifications envoyées par les lunettes
-    const val CMD_VOICE = 0x59     // flux audio du micro (bouton IA), trames de 40 octets
+    const val CMD_VOICE = 0x59     // micro (bouton IA) : 1 trame = 1 paquet Opus 16 kHz mono 20 ms
 
     // Contenus connus pour CMD_GLASSES
     val PHOTO = byteArrayOf(2, 1, 1)
