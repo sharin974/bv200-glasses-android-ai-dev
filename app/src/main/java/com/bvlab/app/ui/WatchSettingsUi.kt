@@ -150,6 +150,8 @@ fun WatchDisplayCard() {
         }
         Label("Écran allumé")
         Pick(listOf(5, 10, 15, 30), WatchMore.screenOn, { "$it${NNBSP}s" }) { WatchMore.setScreenOn(it) }
+        Label("Montre portée au poignet")
+        Pick(listOf(0, 1), WatchMore.hand, { if (it == 0) "Gauche" else "Droit" }) { WatchMore.changeHand(it) }
         Label("Vibration")
         Pick(listOf(1, 2, 3), WatchMore.vibration, { listOf("", "Faible", "Moyenne", "Forte")[it] }) { WatchMore.setVibration(it) }
     }
