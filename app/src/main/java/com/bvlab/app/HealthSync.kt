@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.HeartRateRecord
+import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.records.metadata.Device
 import androidx.health.connect.client.records.metadata.Metadata
 import kotlinx.coroutines.CoroutineScope
@@ -18,13 +19,49 @@ import java.time.ZoneOffset
  * de la montre. Google Fit et les autres applis santé la lisent ensuite.
  */
 object HealthSync {
-    val permissions = setOf(HealthPermission.getWritePermission(HeartRateRecord::class))
+    private val HR = HealthPermission.getWritePermission(HeartRateRecord::class)
+    private val STEPS = HealthPermission.getWritePermission(StepsRecord::class)
+    val permissions = setOf(HR, STEPS)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     fun available(c: Context) = HealthConnectClient.getSdkStatus(c) == HealthConnectClient.SDK_AVAILABLE
 
-    suspend fun granted(c: Context): Boolean = available(c) &&
-        HealthConnectClient.getOrCreate(c).permissionController.getGrantedPermissions().containsAll(permissions)
+    suspend fun grantedSet(c: Context): Set<String> =
+        if (!available(c)) emptySet() else HealthConnectClient.getOrCreate(c).permissionController.getGrantedPermissions()
+
+    suspend fun granted(c: Context): Boolean = grantedSet(c).contains(HR)
+
+    private var lastSteps = -1
+    private var lastStepsAt = 0L
+
+    /**
+     * Pas du jour (cumul depuis minuit) : un seul enregistrement par jour, remplacé à chaque mise à jour
+     * (même identifiant, version = nombre de pas, qui ne fait que monter). Au plus toutes les 5 min.
+     */
+    fun writeSteps(c: Context, steps: Int) {
+        if (!Settings.healthSync(c) || steps <= 0 || steps == lastSteps) return
+        val now = System.currentTimeMillis()
+        if (steps > lastSteps && lastSteps > 0 && now - lastStepsAt < 5 * 60_000L) return
+        lastSteps = steps; lastStepsAt = now
+        scope.launch {
+            try {
+                if (!grantedSet(c).contains(STEPS)) { Log.d("Santé Connect : autorisation « pas » manquante"); return@launch }
+                val zone = java.time.ZoneId.systemDefault()
+                val day = java.time.LocalDate.now(zone)
+                val start = day.atStartOfDay(zone).toInstant()
+                val end = Instant.now().coerceAtLeast(start.plusSeconds(60))
+                val device = Device(manufacturer = "Blackview", model = Watch.name ?: "Montre", type = Device.TYPE_WATCH)
+                val r = StepsRecord(
+                    startTime = start, startZoneOffset = zone.rules.getOffset(start),
+                    endTime = end, endZoneOffset = zone.rules.getOffset(end), count = steps.toLong(),
+                    metadata = Metadata(clientRecordId = "r60-steps-${day.toString().replace("-", "")}", clientRecordVersion = steps.toLong(),
+                        device = device, recordingMethod = Metadata.RECORDING_METHOD_AUTOMATICALLY_RECORDED),
+                )
+                HealthConnectClient.getOrCreate(c).insertRecords(listOf(r))
+                Log.d("Santé Connect : $steps pas enregistrés")
+            } catch (e: Exception) { Log.d("Santé Connect (pas) : échec $e") }
+        }
+    }
 
     /**
      * Écrit des mesures (instant, bpm). `id` = identifiant stable par mesure : réécrire la même mesure

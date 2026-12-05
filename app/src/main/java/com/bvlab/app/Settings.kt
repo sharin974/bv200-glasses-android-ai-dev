@@ -27,6 +27,12 @@ object Settings {
     fun setWatchForceMinutes(c: Context, v: Int) = prefs(c).edit().putInt("watchForce", v).apply()
 
     /** Envoyer la FC de la montre à Santé Connect (Google Fit…). */
+    /** Applis dont les notifications sont relayées à la montre (noms de paquets). */
+    fun notifyApps(c: Context): Set<String> = prefs(c).getStringSet("notifyApps", emptySet())!!.toSet()
+    fun setNotifyApps(c: Context, v: Set<String>) = prefs(c).edit().putStringSet("notifyApps", v).apply()
+    fun notifyCalls(c: Context) = prefs(c).getBoolean("notifyCalls", true)
+    fun setNotifyCalls(c: Context, v: Boolean) = prefs(c).edit().putBoolean("notifyCalls", v).apply()
+
     fun healthSync(c: Context) = prefs(c).getBoolean("healthSync", false)
     fun setHealthSync(c: Context, v: Boolean) = prefs(c).edit().putBoolean("healthSync", v).apply()
 
