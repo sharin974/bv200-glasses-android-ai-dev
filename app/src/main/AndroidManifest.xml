@@ -36,6 +36,7 @@
 
     <!-- Applis assistant que le bouton du haut peut lancer (Google, Home Assistant, Claude, ChatGPT…) -->
     <queries>
+        <intent><action android:name="com.samsung.android.intent.action.AI_ASSIST" /></intent>
         <intent><action android:name="android.intent.action.VOICE_ASSIST" /></intent>
         <intent><action android:name="android.intent.action.ASSIST" /></intent>
         <intent><action android:name="android.intent.action.VOICE_COMMAND" /></intent>

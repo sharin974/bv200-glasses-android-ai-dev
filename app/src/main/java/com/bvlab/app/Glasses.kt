@@ -212,7 +212,7 @@ object Glasses {
     fun launchPhoneAssistant() {
         val all = PhoneAssistants.list(app)
         val chosen = all.firstOrNull { it.key == Settings.phoneAssistant(app) }
-            ?: all.firstOrNull { it.pkg == PhoneAssistants.GOOGLE } ?: all.firstOrNull()
+            ?: all.firstOrNull()   // Gemini en premier s'il est là
         if (chosen == null) { Log.d("Assistant : aucune appli assistant sur le téléphone"); return }
         try {
             app.startActivity(chosen.intent())
