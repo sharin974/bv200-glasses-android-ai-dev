@@ -254,12 +254,7 @@ object Watch {
             HR_CHAR -> if (v.size >= 2) {
                 // FC standard : octet 1 = bpm ; 4 octets ≠ 1024 en fin = intervalle RR (VFC), ignoré
                 val rr = v.size >= 4 && (((v[2].toInt() and 0xFF) shl 8) or (v[3].toInt() and 0xFF)) != 1024
-                if (!rr) {
-                    val bpm = v[1].toInt() and 0xFF
-                    onHr(bpm, "direct")
-                    // Fin d'une mesure (plus de valeur depuis 8 s) : on renvoie la dernière à la montre
-                    if (bpm in 40..200) { lastDirect = bpm; main.removeCallbacks(directDone); main.postDelayed(directDone, 8_000) }
-                }
+                if (!rr) onHr(v[1].toInt() and 0xFF, "direct")
             }
             BAT_CHAR -> if (v.isNotEmpty()) battery = v[0].toInt() and 0xFF
             STEPS -> onSteps(v, "direct")
@@ -293,6 +288,8 @@ object Watch {
             0x35 -> onDayHistory(p, offset = 0)
             0xB6 -> if (p.size >= 3 && p[0].toInt() == 2 && p[1].toInt() == 0) onDayHistory(p, offset = 2)
                 else if (p.size >= 2 && p[0].toInt() == 1 && p[1].toInt() == 0) onSleep(SleepNight.parsePacked(SleepNight.wakeDate(), p.copyOfRange(2, p.size)), "B6")
+            0x62 -> if (p.isEmpty() || p[0].toInt() == 0) PhoneControl.startFind(ctx) else PhoneControl.stopFind(ctx)
+            0x67 -> if (p.isNotEmpty()) PhoneControl.onWatchControl(ctx, p[0].toInt() and 0xFF)
             0x32 -> onSleep(SleepNight.parseTriplets(SleepNight.wakeDate(), p), "32")
             0x33 -> if (p.size >= 10 && p[0].toInt() == 0) onSteps(p.copyOfRange(1, p.size), "journée")
                 else if (p.isNotEmpty() && p[0].toInt() == 3) onSleep(SleepNight.parseTriplets(SleepNight.wakeDate().minusDays(1), p.copyOfRange(1, p.size)), "33 veille")
@@ -541,7 +538,7 @@ object Watch {
         Log.d("⌚ FC à la journée : ${samples.size} mesures aujourd'hui" + (samples.lastOrNull()?.let { " (dernière ${it.second} bpm)" } ?: ""))
         samples.lastOrNull()?.let { last ->
             val at = last.first.toEpochMilli()
-            if (at > hrAt) { hr = last.second; hrAt = at; pushHr(last.second, auto = true) }
+            if (at > hrAt) { hr = last.second; hrAt = at }
             samples.forEach { (t, b, _) -> val ms = t.toEpochMilli(); if (history.none { it.first == ms }) history.add(ms to b) }
             history.sortBy { it.first }
             while (history.isNotEmpty() && System.currentTimeMillis() - history.first().first > 6 * 3600_000L) history.removeAt(0)
@@ -566,19 +563,6 @@ object Watch {
         sleep = n
         Log.d("⌚ 😴 Sommeil ($source) : ${n.asleep} min (profond ${n.total(2)}, léger ${n.total(1)}, REM ${n.total(3)}, éveil ${n.total(0)}) ${n.start} → ${n.end}")
         HealthSync.writeSleep(ctx, n)
-    }
-
-    private var lastDirect = 0
-    private val directDone = Runnable { if (!measuring && lastDirect > 0) pushHr(lastDirect, auto = true) }
-
-    /**
-     * Renvoie une FC à la montre (cmd 0x6F, « FC de l'ECG » dans le kit) : essai pour que le cadran affiche
-     * la dernière mesure automatique au lieu de la dernière mesure ponctuelle.
-     */
-    fun pushHr(bpm: Int, auto: Boolean = false) {
-        if (!ready || bpm !in 40..200 || (auto && !Settings.watchPushHr(ctx))) return
-        Log.d("⌚ FC $bpm renvoyée à la montre (0x6F)")
-        send(0x6F, byteArrayOf(bpm.toByte()))
     }
 
     private fun onHr(bpm: Int, source: String) {

@@ -85,6 +85,8 @@ fun NotifyCard(openApps: () -> Unit) {
     var access by remember { mutableStateOf(WatchNotify.hasAccess(ctx)) }
     var calls by remember { mutableStateOf(Settings.notifyCalls(ctx)) }
     val count = Settings.notifyApps(ctx).size
+    var canHangUp by remember { mutableStateOf(com.bvlab.app.PhoneControl.canEndCall(ctx)) }
+    val callPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { canHangUp = it }
     // Revérifie l'accès au retour des réglages Android
     LaunchedEffect(Unit) { while (true) { access = WatchNotify.hasAccess(ctx); kotlinx.coroutines.delay(1500) } }
     if (!access) {
@@ -98,6 +100,8 @@ fun NotifyCard(openApps: () -> Unit) {
     RowsCard(
         { ListRow("Applis relayées", BvIcons.Bell, if (count == 0) "Aucune pour l’instant" else "$count appli${if (count > 1) "s" else ""}", onClick = openApps) { ChevronEnd() } },
         { SwitchRow("Appels", calls, { calls = it; Settings.setNotifyCalls(ctx, it) }, BvIcons.Headset, "Appel entrant (nom ou numéro) et appel manqué") },
+        { SwitchRow("Raccrocher depuis la montre", canHangUp, { if (it && !canHangUp) callPerm.launch(android.Manifest.permission.ANSWER_PHONE_CALLS) },
+            BvIcons.Close, if (canHangUp) "Autorisé" else "Autorisation Android « appels » nécessaire", enabled = !canHangUp) },
         { ListRow("Envoyer un test", BvIcons.Upload, "Message d’essai sur la montre",
             onClick = if (Watch.ready) ({ Watch.pushMessage(0x80, "BV Lab", "Les notifications arrivent bien sur la montre.") }) else null) },
     )

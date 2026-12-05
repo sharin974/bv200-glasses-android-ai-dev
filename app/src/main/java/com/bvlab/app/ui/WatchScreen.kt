@@ -139,12 +139,6 @@ private fun HeartCard() {
         PrimaryButton(if (Watch.measuring) "Mesure en cours…" else "Mesurer maintenant", { Watch.measureOnce() }, Modifier.fillMaxWidth(),
             icon = BvIcons.Heart, enabled = Watch.ready && !Watch.measuring)
         Text("Portez la montre bien serrée au poignet pendant la mesure.", style = MaterialTheme.typography.labelMedium, color = Bv.Muted)
-        val ctx = LocalContext.current
-        var push by remember { androidx.compose.runtime.mutableStateOf(Settings.watchPushHr(ctx)) }
-        SwitchRow("Afficher les mesures auto sur la montre", push, { push = it; Settings.setWatchPushHr(ctx, it) }, BvIcons.Watch,
-            "Essai : renvoie chaque mesure « FC à la journée » à la montre pour mettre à jour le cadran")
-        SecondaryButton("Envoyer ${Watch.hr ?: "—"}${NNBSP}bpm à la montre maintenant", { Watch.hr?.let { Watch.pushHr(it) } }, Modifier.fillMaxWidth(),
-            icon = BvIcons.Upload, enabled = Watch.ready && Watch.hr != null)
     }
 }
 
