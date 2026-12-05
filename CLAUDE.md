@@ -20,6 +20,22 @@ Une vraie appli « lunettes » pour la **pêche** (filmer les combats à la cann
 - plus tard : relais live via le NUC de l'utilisateur (clé Wi-Fi USB + bleak + MediaMTX)
   avec un bouton dans son panel admin d'overlays vMix.
 
+## Résultats des tests réels (2026-12-05, Pixel 8 Pro)
+- BLE OK (MTU 517). Photo/vidéo depuis l'appli OK.
+- Synchro OK : `media.config` liste les nouveaux fichiers (`.jpg`, `.mp4`, `.opus`), ~2,8 Mo/s.
+  Le hotspot met ~20 s à apparaître après `02 01 04 02`.
+- Réponse à l'ouverture Wi-Fi (`02 01 04 xx` / `02 01 14 xx`) : `02 01 <sous-cmd> 01` | long. SSID u16 |
+  long. mdp u16 | SSID | mdp (→ `Proto.wifiCredentials`). Stop live → réponse `02 01 15 FF 14`.
+- Notif `73 05` : payload[1] = **batterie %**, payload[2] = en charge.
+- Notif `73 0B` : toutes les ~3 s tant que le Wi-Fi/live est actif, valeur qui monte (43→92) :
+  température ? À surveiller : la batterie a chuté de ~5 %/min en live.
+- Horloge des lunettes non réglée (≈ 18 h de décalage, cf. noms de fichiers et en-tête RTSP `Date`) :
+  l'appli officielle doit envoyer l'heure — commande à trouver.
+- Live : serveur « AW RTSP Streaming » (live555), H.264 Main **1600×1200 30 i/s** + AAC 8 kHz mono.
+  Le SDP n'a ni `sprop-parameter-sets` ni `config` AAC → Media3 refusait le flux (écran noir).
+  Correctif dans `RtspProxy` : sondage SPS/PPS dans le flux + injection dans le SDP, audio retiré
+  pour le lecteur intégré. FFmpeg/OBS lisent le flux brut sans souci (`rtsp_transport=tcp`).
+
 Étape actuelle : **appli de test** (ce dépôt) pour valider le protocole et récupérer des
 journaux (carte des boutons, modes vidéo, live, synchro, filmer en charge, chauffe).
 

@@ -31,18 +31,18 @@ object Glasses {
 
     fun cmd(payload: ByteArray) = GlassesBle.send(Proto.CMD_GLASSES, payload)
 
-    /** Attend la prochaine trame `cmd` (ou le timeout), puis exécute `then` sur le thread principal. */
-    private fun waitFrame(cmd: Int, timeoutMs: Long, then: () -> Unit) {
+    /** Attend la prochaine trame qui satisfait `match` (ou le timeout), puis exécute `then` sur le thread principal. */
+    private fun waitFrame(timeoutMs: Long, match: (Frame) -> Boolean, then: () -> Unit) {
         var done = false
         lateinit var l: (Frame) -> Unit
         l = { f ->
-            if (f.cmd == cmd && !done) { done = true; GlassesBle.listeners.remove(l); then() }
+            if (!done && match(f)) { done = true; GlassesBle.listeners.remove(l); then() }
         }
         GlassesBle.listeners.add(l)
         main.postDelayed({
             if (!done) {
                 done = true; GlassesBle.listeners.remove(l)
-                Log.d("Pas de réponse 0x%02X en %d ms, on continue".format(cmd, timeoutMs))
+                Log.d("Pas de réponse attendue en $timeoutMs ms, on continue")
                 then()
             }
         }, timeoutMs)
@@ -54,7 +54,12 @@ object Glasses {
         AppState.glassIp = null
         AppState.wifiState = "Activation Wi-Fi lunettes…"
         cmd(wifiCmd)
-        waitFrame(Proto.CMD_GLASSES, 3_000) {
+        // Les lunettes répondent (~1-4 s) avec le SSID et le mot de passe de leur Wi-Fi.
+        waitFrame(8_000, { f ->
+            f.cmd == Proto.CMD_GLASSES && Proto.wifiCredentials(f.payload)?.also { (s, pw) ->
+                AppState.ssid = s; AppState.password = pw
+            } != null
+        }) {
             AppState.wifiState = "Connexion à ${AppState.ssid}…"
             GlassesWifi.connect(app, AppState.ssid, AppState.password,
                 onOk = { net ->
