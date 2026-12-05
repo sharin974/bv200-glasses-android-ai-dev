@@ -25,7 +25,7 @@ object Settings {
     fun audioOffWhenCharging(c: Context) = prefs(c).getBoolean("audioOffCharging", false)
     fun setAudioOffWhenCharging(c: Context, v: Boolean) = prefs(c).edit().putBoolean("audioOffCharging", v).apply()
 
-    /** Assistant IA (bêta) : fournisseur choisi, clés API, serveur local (Ollama). */
+    /** Assistant IA : fournisseur choisi, clés API, serveur local (Ollama). */
     fun aiProvider(c: Context) = prefs(c).getString("aiProvider", "local")!!
     fun setAiProvider(c: Context, v: String) = prefs(c).edit().putString("aiProvider", v).apply()
     fun apiKey(c: Context, provider: String) = prefs(c).getString("key_$provider", "")!!
@@ -36,6 +36,24 @@ object Settings {
     fun setLocalModel(c: Context, v: String) = prefs(c).edit().putString("localModel", v.trim()).apply()
     fun localToken(c: Context) = prefs(c).getString("localToken", "")!!
     fun setLocalToken(c: Context, v: String) = prefs(c).edit().putString("localToken", v.trim()).apply()
+
+    fun model(c: Context, provider: String) =
+        if (provider == "local") localModel(c) else prefs(c).getString("model_$provider", null)?.takeIf { it.isNotBlank() } ?: AiClients.defaultModels[provider].orEmpty()
+    fun setModel(c: Context, provider: String, v: String) =
+        if (provider == "local") setLocalModel(c, v) else prefs(c).edit().putString("model_$provider", v.trim()).apply()
+    /** Question envoyée avec une photo IA prise seule (double appui bas). */
+    fun photoPrompt(c: Context) = prefs(c).getString("photoPrompt", null)?.takeIf { it.isNotBlank() } ?: "Dis-moi ce que tu vois."
+    fun setPhotoPrompt(c: Context, v: String) = prefs(c).edit().putString("photoPrompt", v.trim()).apply()
+    /** Lire la réponse à voix haute (dans les lunettes si elles sont connectées en Bluetooth audio). */
+    fun speakAnswer(c: Context) = prefs(c).getBoolean("speakAnswer", true)
+    fun setSpeakAnswer(c: Context, v: Boolean) = prefs(c).edit().putBoolean("speakAnswer", v).apply()
+
+    /** « Afficher par-dessus les autres applis » : permet de lancer l'assistant appli fermée / en arrière-plan. */
+    fun canDrawOverlays(c: Context) = AndroidSettings.canDrawOverlays(c)
+    fun requestOverlay(c: Context) {
+        val i = Intent(AndroidSettings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${c.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try { c.startActivity(i) } catch (_: Exception) {}
+    }
 
     /** Délai avant le transfert auto, pour regrouper plusieurs photos / vidéos d'affilée. */
     const val AUTO_SYNC_DELAY_MS = 20_000L

@@ -51,6 +51,14 @@ object AppState {
     var aiPhoto by mutableStateOf<android.graphics.Bitmap?>(null)
     var aiPhotoStatus by mutableStateOf("—")
 
+    // Assistant IA : dernier échange
+    var aiBusy by mutableStateOf(false)
+    var aiStatus by mutableStateOf<String?>(null)     // « Écoute… », « Réflexion… »
+    var aiQuestion by mutableStateOf<String?>(null)
+    var aiAnswer by mutableStateOf<String?>(null)
+    var aiError by mutableStateOf<String?>(null)
+    var aiWithPhoto by mutableStateOf(false)
+
     val devices = mutableStateListOf<FoundDevice>()
 }
 

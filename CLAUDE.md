@@ -113,6 +113,11 @@ journaux (carte des boutons, modes vidéo, live, synchro, filmer en charge, chau
 - `Protocol.kt` : trames, CRC, décodage, SSID. `GlassesBle.kt` : scan/connexion/file GATT.
 - `GlassesWifi.kt` : hotspot. `MediaSync.kt` : téléchargement → MediaStore (`Pictures/BV200`,
   `Movies/BV200`). `RtspProxy.kt` : relais RTSP :8554 (réécrit les URL, copie le binaire `$`).
+- `Assistant.kt` : assistant IA (voix 0x59 → texte → IA → synthèse vocale vers les lunettes ; photo IA seule après 3 s
+  avec « Dis-moi ce que tu vois », ou jointe à une question posée < 15 s après). `VoiceAudio.kt` : Opus → PCM 16 kHz
+  (MediaCodec), WAV, reconnaissance vocale Android sur ce son (EXTRA_AUDIO_SOURCE, Android 13+). `AiClients.kt` : Claude
+  (SDK Java `anthropic-java`, `claude-opus-5-5`, effort bas, repli serveur), OpenAI (+ Whisper), Gemini (audio direct),
+  Ollama `/api/chat` (bêta, non testé). Google Assistant : lancé par intent (besoin « afficher par-dessus » appli fermée).
 - `Glasses.kt` : enchaînements (synchro, live). `MainActivity.kt` : UI de test + journal.
 - minSdk 29, targetSdk 35, AGP 8.7.3, Kotlin 2.0.21, Gradle 8.9, Media3 1.5.1.
 - Compile avec `./gradlew assembleDebug` (wrapper Gradle 8.9 inclus, JDK 21 OK). APK non versionnés.

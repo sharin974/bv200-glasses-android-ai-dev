@@ -76,11 +76,11 @@ fun AssistantScreen(go: (Screen) -> Unit) {
     var selected by remember { mutableStateOf(Settings.aiProvider(ctx)) }
     val p = providers.first { it.id == selected }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        ScreenHeader("Assistant IA", badge = { Tag("Bêta") }, actions = {
+        ScreenHeader("Assistant IA", actions = {
             IconButton(onClick = { go(Screen.Settings) }) { Icon(BvIcons.Gear, "Réglages", tint = Bv.Muted) }
         })
         Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            WarningNote("Bêta, pas encore testée$NNBSP: vos choix sont enregistrés, l’envoi des questions à l’IA arrive dans une prochaine version.", boxed = true)
+            if (selected == "local") WarningNote("Bêta$NNBSP: l’IA locale est branchée mais pas encore testée avec un vrai serveur.", boxed = true)
 
             SectionLabel("IA utilisée")
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -90,7 +90,12 @@ fun AssistantScreen(go: (Screen) -> Unit) {
             when {
                 p.id == "local" -> LocalServerCard()
                 p.keyUrl != null -> ApiKeyCard(p)
-                else -> BvCard { Text("Utilise l’assistant Google du téléphone. Aucune clé nécessaire, mais pas d’analyse de photo.", style = MaterialTheme.typography.bodySmall, color = Bv.Muted) }
+                else -> PhoneAssistantCard()
+            }
+            if (selected != "ga") {
+                ExchangeCard()
+                SectionLabel("Réponses")
+                AnswerSettings(needsMic = selected == "claude" || selected == "local")
             }
 
             SectionLabel("Déclencheurs sur les lunettes")
@@ -121,6 +126,28 @@ fun AssistantScreen(go: (Screen) -> Unit) {
 }
 
 @Composable
+private fun PhoneAssistantCard() {
+    val ctx = LocalContext.current
+    var overlay by remember { mutableStateOf(Settings.canDrawOverlays(ctx)) }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    androidx.compose.runtime.DisposableEffect(lifecycle) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) overlay = Settings.canDrawOverlays(ctx) }
+        lifecycle.addObserver(obs); onDispose { lifecycle.removeObserver(obs) }
+    }
+    BvCard {
+        Text("Appui court sur le bouton du haut$NNBSP: l’assistant Google du téléphone s’ouvre et vous écoute. Aucune clé, mais pas d’analyse de photo.",
+            style = MaterialTheme.typography.bodySmall, color = Bv.Muted)
+        RowsCard({
+            ListRow("Lancer appli fermée", BvIcons.Shield,
+                if (overlay) "Autorisé" else "Autorisez « Afficher par-dessus les autres applis »",
+                iconTint = if (overlay) Bv.Teal else Bv.Amber, iconBg = if (overlay) Bv.TealSoft else Bv.AmberSoft,
+                onClick = if (overlay) null else ({ Settings.requestOverlay(ctx) })) { if (!overlay) EndValue("Autoriser", chevron = true, color = Bv.Teal) }
+        })
+        SecondaryButton("Essayer maintenant", { com.bvlab.app.Glasses.launchPhoneAssistant() }, Modifier.fillMaxWidth(), icon = BvIcons.Mic)
+    }
+}
+
+@Composable
 private fun ProviderOption(p: Provider, selected: Boolean, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Bv.Surface)
@@ -133,7 +160,10 @@ private fun ProviderOption(p: Provider, selected: Boolean, onClick: () -> Unit) 
             if (selected) Bv.Teal else Bv.Muted, if (selected) Bv.TealSoft else Bv.Surface2, 36.dp,
         )
         Column(Modifier.weight(1f)) {
-            Text(p.name, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(p.name, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold))
+                if (p.id == "local") Tag("Bêta")
+            }
             Text(p.sub, style = MaterialTheme.typography.bodySmall, color = Bv.Muted)
         }
         if (selected) Icon(BvIcons.Check, "Sélectionné", tint = Bv.Teal, modifier = Modifier.size(20.dp))
@@ -170,12 +200,87 @@ private fun ApiKeyCard(p: Provider) {
             if (key.isNotBlank()) Tag("Enregistrée", Bv.Teal, Bv.TealSoft)
         }
         SecretField("Clé API", key, { key = it; Settings.setApiKey(ctx, p.id, it) }, "Collez votre clé ici")
+        ModelField(p.id)
         SecondaryButton("Obtenir une clé sur le site ${p.name}", {
             try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(p.keyUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
         }, Modifier.fillMaxWidth(), icon = BvIcons.External)
-        Text("La clé reste sur ce téléphone et n’est envoyée qu’à ${p.name}. Son usage peut être payant selon votre compte.",
+        Text("La clé reste sur ce téléphone et n’est envoyée qu’à ${p.name}. Son usage peut être payant selon votre compte." +
+            if (p.id == "claude") " Si Claude refuse une question, un autre modèle Claude prend le relais automatiquement." else "",
             style = MaterialTheme.typography.labelMedium, color = Bv.Muted)
     }
+}
+
+@Composable
+private fun ModelField(provider: String) {
+    val ctx = LocalContext.current
+    var model by remember(provider) { mutableStateOf(Settings.model(ctx, provider)) }
+    OutlinedTextField(
+        model, { model = it; Settings.setModel(ctx, provider, it) }, Modifier.fillMaxWidth(), label = { Text("Modèle") }, singleLine = true,
+        leadingIcon = { Icon(BvIcons.Sparkle, null, tint = Bv.Muted, modifier = Modifier.size(20.dp)) },
+        supportingText = { Text("Par défaut$NNBSP: ${com.bvlab.app.AiClients.defaultModels[provider]}", color = Bv.Muted) },
+        shape = RoundedCornerShape(12.dp), colors = fieldColors(),
+    )
+}
+
+/** Dernier échange avec l'IA + boutons de test. */
+@Composable
+private fun ExchangeCard() {
+    BvCard {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Dernier échange", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            AppState.aiStatus?.let { StatusPill(it, Bv.Teal, Bv.TealSoft) }
+        }
+        val q = AppState.aiQuestion
+        if (q == null && AppState.aiError == null) {
+            Text("Posez une question avec le bouton du haut, ou testez ici.", style = MaterialTheme.typography.bodySmall, color = Bv.Muted)
+        }
+        q?.let {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+                Icon(if (AppState.aiWithPhoto) BvIcons.Camera else BvIcons.Mic, null, tint = Bv.Muted, modifier = Modifier.size(18.dp))
+                Text(it, style = MaterialTheme.typography.bodyMedium, color = Bv.Muted)
+            }
+        }
+        AppState.aiAnswer?.let {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+                Icon(BvIcons.Sparkle, null, tint = Bv.Teal, modifier = Modifier.size(18.dp))
+                Text(it, style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+        AppState.aiError?.let {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+                Icon(BvIcons.Warning, null, tint = Bv.Amber, modifier = Modifier.size(18.dp))
+                Text(it, style = MaterialTheme.typography.bodySmall, color = Bv.Amber)
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SecondaryButton("Tester", { com.bvlab.app.Assistant.test() }, Modifier.weight(1f), icon = BvIcons.Play, enabled = !AppState.aiBusy)
+            SecondaryButton("Avec la photo", { com.bvlab.app.Assistant.test(withPhoto = true) }, Modifier.weight(1f), icon = BvIcons.Camera,
+                enabled = !AppState.aiBusy && AppState.aiPhoto != null)
+        }
+    }
+}
+
+@Composable
+private fun AnswerSettings(needsMic: Boolean) {
+    val ctx = LocalContext.current
+    var speak by remember { mutableStateOf(Settings.speakAnswer(ctx)) }
+    var prompt by remember { mutableStateOf(Settings.photoPrompt(ctx)) }
+    var mic by remember { mutableStateOf(ctx.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) }
+    val micLauncher = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { mic = it }
+    RowsCard(
+        { SwitchRow("Lire la réponse à voix haute", speak, { speak = it; Settings.setSpeakAnswer(ctx, it) }, BvIcons.Speaker, "Dans les lunettes si leur audio est connecté") },
+        if (needsMic) ({
+            ListRow("Reconnaissance vocale", BvIcons.Mic, if (mic) "Autorisée (sur la voix captée par les lunettes)" else "Autorisez le micro pour transcrire vos questions",
+                iconTint = if (mic) Bv.Teal else Bv.Amber, iconBg = if (mic) Bv.TealSoft else Bv.AmberSoft,
+                onClick = if (mic) null else ({ micLauncher.launch(android.Manifest.permission.RECORD_AUDIO) })) { if (!mic) EndValue("Autoriser", chevron = true, color = Bv.Teal) }
+        }) else null,
+    )
+    OutlinedTextField(
+        prompt, { prompt = it; Settings.setPhotoPrompt(ctx, it) }, Modifier.fillMaxWidth(), label = { Text("Question pour une photo seule") },
+        leadingIcon = { Icon(BvIcons.Camera, null, tint = Bv.Muted, modifier = Modifier.size(20.dp)) },
+        supportingText = { Text("Envoyée si aucune question ne suit le double appui", color = Bv.Muted) },
+        shape = RoundedCornerShape(12.dp), colors = fieldColors(),
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)

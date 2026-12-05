@@ -14,8 +14,8 @@ android {
         applicationId = "com.bvlab.app"
         minSdk = 29          // WifiNetworkSpecifier (connexion au hotspot des lunettes)
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2.0-test"
+        versionCode = 3
+        versionName = "0.3.0-test"
     }
 
     // Signature des APK publiés : clé hors dépôt, décrite dans keystore.properties (non versionné).
@@ -64,4 +64,7 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:$media3")
     implementation("androidx.media3:media3-exoplayer-rtsp:$media3")
     implementation("androidx.media3:media3-ui:$media3")
+
+    // Assistant IA : SDK officiel Anthropic (Claude)
+    implementation("com.anthropic:anthropic-java:3.16.0")
 }
