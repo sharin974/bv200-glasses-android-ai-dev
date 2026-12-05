@@ -35,6 +35,19 @@ object AppState {
     var liveUrl by mutableStateOf("rtsp://127.0.0.1:8554/ch0")
     var playerKey by mutableStateOf(0)
 
+    // Interface : médias en attente sur les lunettes (notif 0x73 01), firmware, vidéo, synchro, live
+    var pendingPhotos by mutableStateOf(0)
+    var pendingVideos by mutableStateOf(0)
+    var pendingAudios by mutableStateOf(0)
+    var firmware by mutableStateOf<String?>(null)
+    var videoMaxSec by mutableStateOf<Int?>(null)
+    var recording by mutableStateOf(false)
+    var recStart by mutableStateOf(0L)
+    var syncing by mutableStateOf(false)
+    var lastSyncAt by mutableStateOf(0L)
+    var mediaVersion by mutableStateOf(0)       // incrémenté à chaque nouveau fichier enregistré (Galerie)
+    var liveStarting by mutableStateOf(false)
+
     var aiPhoto by mutableStateOf<android.graphics.Bitmap?>(null)
     var aiPhotoStatus by mutableStateOf("—")
 
