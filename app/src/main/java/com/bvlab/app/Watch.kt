@@ -188,6 +188,14 @@ object Watch {
             g.getService(BAT_SVC)?.getCharacteristic(BAT_CHAR)?.let { notifyOn(g, it); read(g, it) }
             g.getService(DIS_SVC)?.getCharacteristic(MANUF)?.let { read(g, it) }
             g.getService(DIS_SVC)?.getCharacteristic(FW)?.let { read(g, it) }
+            // Tous les autres canaux de notification (FEE7, FEE8, FEE9, 4A02… : événements de la montre)
+            val known = setOf(NOTIFY, HR_CHAR, BAT_CHAR, STEPS)
+            for (sv in g.services) for (ch in sv.characteristics) {
+                val canNotify = ch.properties and (BluetoothGattCharacteristic.PROPERTY_NOTIFY or BluetoothGattCharacteristic.PROPERTY_INDICATE) != 0
+                if (canNotify && ch.uuid !in known && sv.uuid.toString().substring(4, 8) !in setOf("1800", "1801")) {
+                    Log.d("⌚ Abonnement ${sv.uuid.toString().substring(4, 8)}/${ch.uuid.toString().substring(4, 8)}"); notifyOn(g, ch)
+                }
+            }
             enqueue { busy = false; onConnected(g) }
         }
 
@@ -259,6 +267,10 @@ object Watch {
             BAT_CHAR -> if (v.isNotEmpty()) battery = v[0].toInt() and 0xFF
             STEPS -> onSteps(v, "direct")
             NOTIFY -> assemble(v)
+            else -> {
+                Log.d("⌚ ← [${uuid.toString().substring(4, 8)}] ${Proto.hex(v)}")
+                if (v.size >= 5 && v[0] == 0xFE.toByte() && v[1] == 0xEA.toByte()) assemble(v)
+            }
         }
     }
 
@@ -288,7 +300,7 @@ object Watch {
             0x35 -> onDayHistory(p, offset = 0)
             0xB6 -> if (p.size >= 3 && p[0].toInt() == 2 && p[1].toInt() == 0) onDayHistory(p, offset = 2)
                 else if (p.size >= 2 && p[0].toInt() == 1 && p[1].toInt() == 0) onSleep(SleepNight.parsePacked(SleepNight.wakeDate(), p.copyOfRange(2, p.size)), "B6")
-            0x62 -> if (p.isEmpty() || p[0].toInt() == 0) PhoneControl.startFind(ctx) else PhoneControl.stopFind(ctx)
+            0x62 -> if (p.isEmpty() || p[0].toInt() == 0) PhoneControl.startFind(ctx) else PhoneControl.stopFind(ctx, fromWatch = true)
             0x67 -> if (p.isNotEmpty()) PhoneControl.onWatchControl(ctx, p[0].toInt() and 0xFF)
             0x32 -> onSleep(SleepNight.parseTriplets(SleepNight.wakeDate(), p), "32")
             0x33 -> if (p.size >= 10 && p[0].toInt() == 0) onSteps(p.copyOfRange(1, p.size), "journée")
@@ -630,6 +642,9 @@ object Watch {
         send(0xBB, byteArrayOf(7, 0, o.toByte(), (o shr 8).toByte(), (o shr 16).toByte(), (o shr 24).toByte()))
     }
 
+    /** Fait vibrer / sonner la montre (« trouver ma montre »). */
+    fun findWatch() = send(0x61)
+
     /** FC à la journée : 0 (arrêt), 5, 10, 20 ou 30 min (l'appli officielle n'en propose pas d'autre). */
     fun setDayInterval(minutes: Int) {
         send(0x1F, byteArrayOf((minutes / 5).toByte()))
@@ -679,8 +694,10 @@ object Watch {
     private fun notifyOn(g: BluetoothGatt, c: BluetoothGattCharacteristic) = enqueue {
         g.setCharacteristicNotification(c, true)
         val d = c.getDescriptor(CCCD) ?: run { busy = false; next(); return@enqueue }
-        val ok = if (Build.VERSION.SDK_INT >= 33) g.writeDescriptor(d, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE) == BluetoothGatt.GATT_SUCCESS
-        else { d.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE; g.writeDescriptor(d) }
+        val v = if (c.properties and BluetoothGattCharacteristic.PROPERTY_NOTIFY != 0) BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+            else BluetoothGattDescriptor.ENABLE_INDICATION_VALUE
+        val ok = if (Build.VERSION.SDK_INT >= 33) g.writeDescriptor(d, v) == BluetoothGatt.GATT_SUCCESS
+        else { d.value = v; g.writeDescriptor(d) }
         if (!ok) { busy = false; next() }
     }
 }

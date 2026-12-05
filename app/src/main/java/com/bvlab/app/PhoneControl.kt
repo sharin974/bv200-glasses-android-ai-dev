@@ -40,6 +40,10 @@ object PhoneControl {
 
     fun startFind(c: Context) {
         if (ringtone != null) return
+        try { startFindInner(c) } catch (e: Exception) { Log.d("⌚ Trouver mon téléphone : échec $e"); ringtone?.stop(); ringtone = null }
+    }
+
+    private fun startFindInner(c: Context) {
         Log.d("⌚ Trouver mon téléphone : sonnerie")
         val am = c.getSystemService(AudioManager::class.java)
         savedAlarmVolume = am.getStreamVolume(AudioManager.STREAM_ALARM)
@@ -51,17 +55,19 @@ object PhoneControl {
             if (Build.VERSION.SDK_INT >= 28) isLooping = true
             play()
         }
-        vibrator(c).vibrate(VibrationEffect.createWaveform(longArrayOf(0, 600, 400), 0))
-        notifyFinding(c)
+        try { vibrator(c).vibrate(VibrationEffect.createWaveform(longArrayOf(0, 600, 400), 0)) } catch (e: Exception) { Log.d("⌚ Vibration impossible : $e") }
+        try { notifyFinding(c) } catch (e: Exception) { Log.d("⌚ Notification impossible : $e") }
+        Watch.send(0x62, byteArrayOf(1))               // la montre sait que le téléphone sonne
         main.removeCallbacksAndMessages(null)
         main.postDelayed({ stopFind(c) }, 60_000)     // au plus une minute
     }
 
-    fun stopFind(c: Context) {
+    fun stopFind(c: Context, fromWatch: Boolean = false) {
         val r = ringtone ?: return
         Log.d("⌚ Trouver mon téléphone : arrêt")
         r.stop(); ringtone = null
-        vibrator(c).cancel()
+        try { vibrator(c).cancel() } catch (_: Exception) {}
+        if (!fromWatch) Watch.send(0x62, byteArrayOf(0xFF.toByte()))
         if (savedAlarmVolume >= 0) c.getSystemService(AudioManager::class.java).setStreamVolume(AudioManager.STREAM_ALARM, savedAlarmVolume, 0)
         c.getSystemService(NotificationManager::class.java).cancel(NOTIF_ID)
         main.removeCallbacksAndMessages(null)

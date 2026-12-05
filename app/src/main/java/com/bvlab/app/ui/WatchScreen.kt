@@ -66,6 +66,7 @@ fun WatchScreen(onBack: () -> Unit) {
                 HealthCard()
                 SectionLabel("Montre")
                 RowsCard(
+                    { ListRow("Trouver ma montre", BvIcons.Bell, "La fait vibrer", onClick = if (Watch.ready) ({ Watch.findWatch() }) else null) },
                     { ListRow("Remettre à l’heure", BvIcons.Clock, "Heure et fuseau du téléphone", onClick = if (Watch.ready) ({ Watch.syncTime() }) else null) },
                     { SwitchRow("Mode continu (sport)", Watch.continuous, { Watch.toggleContinuous(it) }, BvIcons.Wave,
                         "Expérimental : FC en direct sans arrêt, vide la batterie", enabled = Watch.ready) },
