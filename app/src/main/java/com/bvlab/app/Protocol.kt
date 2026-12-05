@@ -91,17 +91,32 @@ object Proto {
         val extra = when {
             f.cmd == CMD_NOTIFY && p.isNotEmpty() -> when (u8(p, 0)) {
                 1 -> if (p.size >= 8) "→ MÉDIAS : photos=${u16(p, 1)} vidéos=${u16(p, 3)} audios=${u16(p, 5)} type=${u8(p, 7)}" else "→ médias"
-                5 -> "→ charge : ${if (p.size > 2 && u8(p, 2) == 1) "OUI" else "non"}"
+                // Observé : 05 5E 00 puis 05 5D 00, 05 5C 00… → payload[1] = batterie en %
+                5 -> "→ batterie ${if (p.size > 1) u8(p, 1) else -1} % · charge : ${if (p.size > 2 && u8(p, 2) == 1) "OUI" else "non"}"
                 8 -> if (p.size >= 5) "→ IP lunettes : ${u8(p, 1)}.${u8(p, 2)}.${u8(p, 3)}.${u8(p, 4)}" else "→ IP"
                 9 -> if (p.size >= 3) "→ ERREUR lunettes : ${u8(p, 1)} / ${u8(p, 2)}" else "→ erreur"
-                11 -> "→ événement 11 : ${u8(p, 1)}"
+                // Toutes les ~3 s, monte de 43 à 54 quand le Wi-Fi est actif → température (°C) ? À confirmer.
+                11 -> "→ événement 11 : ${u8(p, 1)} (température °C ?)"
                 else -> "→ notification type ${u8(p, 0)} (inconnue, à noter !)"
             }
+            f.cmd == CMD_GLASSES && wifiCredentials(p) != null ->
+                wifiCredentials(p)!!.let { (s, pw) -> "→ Wi-Fi lunettes ouvert : SSID « $s » · mot de passe « $pw »" }
             f.cmd == CMD_GLASSES && p.size >= 4 ->
                 "→ réponse type=${u8(p, 1)} sous-cmd=${u8(p, 2)} code=${u8(p, 3)} état=${if (p.size > 4) u8(p, 4) else -1}"
             else -> ""
         }
         return if (extra.isEmpty()) base else "$base  $extra"
+    }
+
+    /**
+     * Réponse 0x41 à l'ouverture du Wi-Fi (hotspot `02 01 04 xx` ou live `02 01 14 xx`), observée :
+     * `02 01 04 01` | long. SSID u16 | long. mot de passe u16 | SSID | mot de passe.
+     */
+    fun wifiCredentials(p: ByteArray): Pair<String, String>? {
+        if (p.size < 8 || u8(p, 0) != 2 || u8(p, 1) != 1 || (u8(p, 2) != 4 && u8(p, 2) != 20)) return null
+        val sl = u16(p, 4); val pl = u16(p, 6)
+        if (sl == 0 || 8 + sl + pl != p.size) return null
+        return String(p, 8, sl, Charsets.UTF_8) to String(p, 8 + sl, pl, Charsets.UTF_8)
     }
 
     fun u8(b: ByteArray, i: Int) = b[i].toInt() and 0xFF
