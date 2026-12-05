@@ -24,7 +24,12 @@ class AssistLauncherActivity : Activity() {
         if (done) return
         done = true
         main.postDelayed({
-            val ok = try { showAssist(Bundle()) } catch (e: Exception) { Log.d("Assistant par défaut : $e"); false }
+            val ok = try { showAssist(Bundle().apply {
+                // Comme l'appui long sur le bouton marche (AssistUtils.INVOCATION_TYPE_POWER_BUTTON_LONG_PRESS = 6) :
+                // l'assistant se met à écouter directement.
+                putInt("invocation_type", 6)
+                putLong("invocation_time_ms", android.os.SystemClock.elapsedRealtime())
+            }) } catch (e: Exception) { Log.d("Assistant par défaut : $e"); false }
             Log.d("Assistant par défaut ${if (ok) "affiché" else "refusé par Android"}")
             if (!ok) PhoneAssistants.list(this).firstOrNull { it.action == PhoneAssistants.AI_ASSIST }?.let {
                 try { startActivity(it.intent()) } catch (_: Exception) {}
