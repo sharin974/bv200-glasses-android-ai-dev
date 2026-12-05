@@ -100,7 +100,7 @@ class GlassesService : Service() {
         )
         val t = text()
         return Notification.Builder(this, CHANNEL)
-            .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
+            .setSmallIcon(R.drawable.ic_stat_bvlab)
             .setContentTitle("BV200 — ${AppState.deviceName ?: "lunettes"}")
             .setContentText(t.lineSequence().first())
             .setStyle(Notification.BigTextStyle().bigText(t))
