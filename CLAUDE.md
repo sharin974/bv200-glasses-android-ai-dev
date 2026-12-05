@@ -83,6 +83,13 @@ l'usage perso de l'utilisateur : en faire un mode / des options, pas le cœur du
   Correctif dans `RtspProxy` : sondage SPS/PPS dans le flux + injection dans le SDP, audio retiré
   pour le lecteur intégré. FFmpeg/OBS lisent le flux brut sans souci (`rtsp_transport=tcp`).
 
+## Montre R60 (kit MoYoung, docs/montre-r60.md) — test réel 2026-12-05
+- Déjà appairée au téléphone → n'émet plus de signal de recherche : `Watch.startScan` liste aussi les appareils appairés.
+- Fabricant `2A29` = « MOYOUNG-V2 » (réponse `5A` idem), MTU 517. Pas d'appairage `0x77` nécessaire.
+- Mise à l'heure `31` + fuseau `BB` acceptés ; `2F` → `01` (FC à la journée 5 min) ; batterie 58 % (`2A19`).
+- Mesure `6D 00` : FC en direct sur `2A37` toutes les 2 s (84-88), puis résultat `6D 57` (87 bpm) après ~50 s,
+  la montre arrête seule. iowoFit doit être arrêtée (force-stop) pendant l'utilisation.
+
 Étape actuelle : **appli de test** (ce dépôt) pour valider le protocole et récupérer des
 journaux (carte des boutons, modes vidéo, live, synchro, filmer en charge, chauffe).
 
