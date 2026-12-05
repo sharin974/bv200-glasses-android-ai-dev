@@ -97,6 +97,32 @@ Montre → téléphone : `67 op` (0/6/7 lecture-pause, 1 préc., 2 suiv., 3 racc
   petit au-dessus / en dessous), en bas ou en haut selon la position. L'info FC affiche la **dernière mesure
   automatique** (« FC à la journée »).
 
+## Réglages, réveils, météo, mesures (kit, recherche du 2026-12-05)
+
+| Fonction | Écrire | Lire → réponse | R60 |
+|---|---|---|---|
+| 12/24 h | `17 [0/1]` | `27` → `27 [v]` | `01` (24 h) |
+| Lever le poignet | `18 [0/1]` | `28` → `28 [v]` | `01` |
+| Écran allumé (s) | `7D [s]` (255 = toujours) | `8D` → `8D [s, aod]` | `0F 00` (15 s) |
+| Luminosité | `7F [niveau]` | `7F []` → `8F [niveau, max]` | pas de réponse |
+| Vibration | `B8 [00 n]` (1-3) | `B8 [01]` → `B8 [01 n]` | pas de réponse |
+| Ne pas déranger | `71 [hD mD hF mF]` | `81` → `81 [début u16 LE, fin u16 LE]` (min) | `00 00 00 00` (arrêt) |
+| Rappel sédentarité | `1D [0/1]` ; période `73 [min, pas, hD, hF]` | `2D` → `2D [v]` | `00` |
+| Objectif de pas | `16 [u32 BE]` | `26` → (2 o LE / 3 o LE / BE) | `10 27 00 00` = 10 000 |
+| Réveils (récent) | `B9 [05 00 rec8]`, effacer `B9 [05 02 id]` | `B9 [15 04]` → `B9 [15 04 n rec8…]` | `15 04 00` (aucun) |
+| Réveils (ancien) | `11 [rec8]` | `21` → `rec8 × n` | pas de réponse |
+| Écrans de la montre | — | `25 [FF]` → liste (6 tension, 7 SpO2, 8 météo) | pas de réponse |
+| SpO2 | `6B [00]` / `6B [FF]` | `6B [%]` | à tester |
+| Tension | `69 [00 00 00]` / `69 [FF FF FF]` | `69 [x, sys, dia]` | à tester |
+| Stress | `B9 [01 00 00]` / `B9 [01 00 FF]` | `B9 [11 00 v]` | à tester |
+| Météo | `B5 [00 code temp pm25(LE) lever(h m) coucher(h m) ville UTF-8 ≤ 25]` + `42 [7 × (code, min, max)]` | la montre demande `64` | à tester |
+| Trouver la montre | `61` | — | à tester |
+| Trouver le téléphone | réponse `62 01` (sonne) / `62 FF` (arrêt) | montre → `62` / `62 [≠0]` | sonnerie OK |
+
+Réveil `rec8` : id | actif | type (0 une fois, 1 chaque jour, 2 jours choisis) | h | min | date u16 BE
+`((année−2015)<<12)|(mois<<8)|jour` | masque (bit 0 dim … bit 6 sam). Météo : 0 nuageux, 1 brouillard, 2 couvert,
+3 pluie, 4 neige, 5 soleil, 6 tempête de sable, 7 brume.
+
 ## Idée pour l'affichage sur la montre
 
 La montre n'actualise pas l'écran FC toute seule. Piste : BV Lab envoie `6D 00` (mesure ponctuelle) à intervalle
