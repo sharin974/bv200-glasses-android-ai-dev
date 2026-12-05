@@ -57,9 +57,10 @@ fun BvApp() {
 
     var screen by rememberSaveable { mutableStateOf(if (Settings.lastDevice(ctx) == null) Screen.Connect else Screen.Home) }
     var lastTab by rememberSaveable { mutableStateOf(Screen.Home) }
-    fun go(s: Screen) { if (s.tab) lastTab = s; screen = s }
+    var watchFrom by rememberSaveable { mutableStateOf(Screen.Settings) }
+    fun go(s: Screen) { if (s == Screen.Watch) watchFrom = screen; if (s.tab) lastTab = s; screen = s }
     BackHandler(enabled = screen != Screen.Home && !(screen == Screen.Connect && Settings.lastDevice(ctx) == null)) {
-        screen = when (screen) { Screen.Dev, Screen.Watch -> Screen.Settings; else -> if (screen.tab) Screen.Home else lastTab }
+        screen = when (screen) { Screen.Dev -> Screen.Settings; Screen.Watch -> watchFrom; else -> if (screen.tab) Screen.Home else lastTab }
     }
 
     Scaffold(
@@ -88,7 +89,7 @@ fun BvApp() {
                 Screen.Buttons -> ButtonsScreen(::go)
                 Screen.Settings -> SettingsScreen(onBack = { screen = lastTab }, go = ::go)
                 Screen.Dev -> DevScreen(onBack = { screen = Screen.Settings })
-                Screen.Watch -> WatchScreen(onBack = { screen = Screen.Settings })
+                Screen.Watch -> WatchScreen(onBack = { screen = watchFrom })
                 Screen.Connect -> ConnectScreen(
                     onDone = { go(Screen.Home) },
                     onBack = if (Settings.lastDevice(ctx) != null) ({ screen = lastTab }) else null,

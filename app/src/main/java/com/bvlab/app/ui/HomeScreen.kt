@@ -91,6 +91,7 @@ fun HomeScreen(go: (Screen) -> Unit) {
             ) { go(Screen.Live) }
             if (AppState.syncing) Banner(BvIcons.Download, "Transfert en cours", AppState.syncStatus, Bv.Teal, Bv.TealSoft, progress = true) { go(Screen.Gallery) }
             CaptureRow(ready, go)
+            WatchHomeCard(go)
             RecentMedia(go)
             BvCard(onClick = { go(Screen.Assistant) }, padding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -269,4 +270,35 @@ private fun RecentMedia(go: (Screen) -> Unit) {
 fun ago(t: Long): String {
     val m = (System.currentTimeMillis() - t) / 60_000
     return when { m < 1 -> "à l’instant"; m < 60 -> "il y a $m${NBSP}min"; else -> "il y a ${m / 60}${NBSP}h" }
+}
+
+/** Raccourci vers la montre : FC, pas, batterie ; un appui ouvre l'écran Montre. */
+@Composable
+private fun WatchHomeCard(go: (Screen) -> Unit) {
+    val ctx = LocalContext.current
+    val W = com.bvlab.app.Watch
+    val paired = W.name != null && com.bvlab.app.Settings.watch(ctx) != null
+    BvCard(onClick = { go(Screen.Watch) }, padding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            IconBadge(BvIcons.Watch, tint = if (W.ready) Bv.Teal else Bv.Muted, bg = if (W.ready) Bv.TealSoft else Bv.Surface2)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(if (paired) W.name ?: "Montre" else "Montre", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold))
+                Text(if (!paired) "Associer une montre (fréquence cardiaque, pas, notifications)"
+                    else buildString {
+                        append(if (W.ready) "Connectée" else W.state)
+                        W.battery?.let { append(" · $it$NNBSP%") }
+                    }, style = MaterialTheme.typography.bodySmall, color = Bv.Muted)
+            }
+            if (paired) {
+                Column(horizontalAlignment = Alignment.End) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Icon(BvIcons.Heart, null, tint = Bv.RedText, modifier = Modifier.size(16.dp))
+                        Text(W.hr?.let { "$it" } ?: "—", style = MaterialTheme.typography.titleMedium)
+                    }
+                    W.steps?.let { Text("$it${NNBSP}pas", style = MaterialTheme.typography.labelMedium, color = Bv.Muted) }
+                }
+            }
+            ChevronEnd()
+        }
+    }
 }
