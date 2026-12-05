@@ -103,6 +103,7 @@ Montre → téléphone : `67 op` (0/6/7 lecture-pause, 1 préc., 2 suiv., 3 racc
 |---|---|---|---|
 | 12/24 h | `17 [0/1]` | `27` → `27 [v]` | `01` (24 h) |
 | Lever le poignet | `18 [0/1]` | `28` → `28 [v]` | `01` |
+| Créneau du lever de poignet | `72 [hD mD hF mF]` | `82` → `82 [début u16 LE, fin u16 LE]` (min) | `E0 01 B0 04` = **08:00 → 20:00** (geste coupé la nuit) |
 | Écran allumé (s) | `7D [s]` (255 = toujours) | `8D` → `8D [s, aod]` | `0F 00` (15 s) |
 | Luminosité | `7F [niveau]` | `7F []` → `8F [niveau, max]` | pas de réponse |
 | Vibration | `B8 [00 n]` (1-3) | `B8 [01]` → `B8 [01 n]` | pas de réponse |

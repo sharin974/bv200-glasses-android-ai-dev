@@ -54,6 +54,7 @@ object WatchMore {
     var dnd by mutableStateOf<Pair<Int, Int>?>(null)     // minutes du jour début / fin (égales = arrêt)
     var sedentary by mutableStateOf<Boolean?>(null)
     var goal by mutableStateOf<Int?>(null)
+    var raisePeriod by mutableStateOf<Pair<Int, Int>?>(null)   // créneau du lever de poignet (min du jour)
     var hand by mutableStateOf<Int?>(null)              // poignet porté : 0 gauche, 1 droit (supposé)
     var screens by mutableStateOf<List<Int>>(emptyList())  // écrans de la montre (6 tension, 7 SpO2, 8 météo…)
     val alarms = mutableStateListOf<WatchAlarm>()
@@ -68,7 +69,7 @@ object WatchMore {
         val s = { c: Int, b: ByteArray -> Watch.send(c, b) }
         s(0x27, ByteArray(0)); s(0x28, ByteArray(0)); s(0x7F, ByteArray(0)); s(0x8D, ByteArray(0))
         s(0xB8, byteArrayOf(1)); s(0x81, ByteArray(0)); s(0x2D, ByteArray(0)); s(0x26, ByteArray(0))
-        s(0x25, byteArrayOf(0xFF.toByte())); s(0x24, ByteArray(0)); s(0x21, ByteArray(0)); s(0xB9, byteArrayOf(0x15, 4))
+        s(0x25, byteArrayOf(0xFF.toByte())); s(0x24, ByteArray(0)); s(0x82, ByteArray(0)); s(0x21, ByteArray(0)); s(0xB9, byteArrayOf(0x15, 4))
         if (Settings.watchWeather(ctx)) sendWeather()
     }
 
@@ -83,6 +84,7 @@ object WatchMore {
             0xB8 -> if (p.size >= 2 && b(0) == 1) vibration = b(1)
             0x81 -> if (p.size >= 4) dnd = (b(0) or (b(1) shl 8)) to (b(2) or (b(3) shl 8))
             0x2D -> if (p.isNotEmpty()) sedentary = b(0) == 1
+            0x82 -> if (p.size >= 4) { raisePeriod = (b(0) or (b(1) shl 8)) to (b(2) or (b(3) shl 8)); Log.d("⌚ Créneau lever du poignet : ${Proto.hex(p)}") }
             0x24 -> if (p.isNotEmpty()) { hand = b(0); Log.d("⌚ Poignet : ${b(0)}") }
             0x26 -> goal = when {
                 p.size == 2 -> b(0) or (b(1) shl 8)
@@ -115,6 +117,11 @@ object WatchMore {
     fun setBrightness(v: Int) { Watch.send(0x7F, byteArrayOf(v.toByte())); brightness = v }
     fun setScreenOn(s: Int) { Watch.send(0x7D, byteArrayOf(s.toByte())); screenOn = s }
     fun setVibration(l: Int) { Watch.send(0xB8, byteArrayOf(0, l.toByte())); vibration = l }
+    /** Créneau du lever de poignet (minutes du jour). */
+    fun changeRaisePeriod(a: Int, z: Int) {
+        Watch.send(0x72, byteArrayOf((a / 60).toByte(), (a % 60).toByte(), (z / 60).toByte(), (z % 60).toByte()))
+        raisePeriod = a to z
+    }
     fun changeHand(v: Int) { Watch.send(0x14, byteArrayOf(v.toByte())); hand = v }
     fun setSedentary(v: Boolean) { Watch.send(0x1D, byteArrayOf(if (v) 1 else 0)); sedentary = v }
     fun setGoal(steps: Int) { Watch.send(0x16, byteArrayOf((steps shr 24).toByte(), (steps shr 16).toByte(), (steps shr 8).toByte(), steps.toByte())); goal = steps }
