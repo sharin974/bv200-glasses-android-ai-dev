@@ -24,6 +24,7 @@ object Proto {
     const val CMD_GLASSES = 0x41   // commandes appareil (photo, vidéo, Wi-Fi, live…)
     const val CMD_SYNC = 0x42      // envoyé par l'appli officielle (contenu 00 00)
     const val CMD_NOTIFY = 0x73    // notifications envoyées par les lunettes
+    const val CMD_VOICE = 0x59     // flux audio du micro (bouton IA), trames de 40 octets
 
     // Contenus connus pour CMD_GLASSES
     val PHOTO = byteArrayOf(2, 1, 1)
@@ -93,6 +94,10 @@ object Proto {
                 1 -> if (p.size >= 8) "→ MÉDIAS : photos=${u16(p, 1)} vidéos=${u16(p, 3)} audios=${u16(p, 5)} type=${u8(p, 7)}" else "→ médias"
                 // Observé : 05 5E 00 puis 05 5D 00, 05 5C 00… → payload[1] = batterie en %
                 5 -> "→ batterie ${if (p.size > 1) u8(p, 1) else -1} % · charge : ${if (p.size > 2 && u8(p, 2) == 1) "OUI" else "non"}"
+                2 -> "→ double appui bas : reconnaissance d'image IA ?"
+                3 -> "→ début capture voix (bouton IA)"
+                10 -> "→ fin capture voix"
+                18 -> if (p.size >= 5) "→ volume média ${u8(p, 4)}/${u8(p, 3)}" else "→ volumes"
                 8 -> if (p.size >= 5) "→ IP lunettes : ${u8(p, 1)}.${u8(p, 2)}.${u8(p, 3)}.${u8(p, 4)}" else "→ IP"
                 9 -> if (p.size >= 3) "→ ERREUR lunettes : ${u8(p, 1)} / ${u8(p, 2)}" else "→ erreur"
                 // Toutes les ~3 s, monte de 43 à 54 quand le Wi-Fi est actif → température (°C) ? À confirmer.

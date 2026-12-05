@@ -18,15 +18,40 @@ object Glasses {
         GlassesBle.listeners.add(::onFrame)
     }
 
+    /** Flux voix (cmd 0x59) en cours : trames regroupées, contenu brut gardé pour analyse. */
+    private val voice = java.io.ByteArrayOutputStream()
+    private var voiceFrames = 0
+
     private fun onFrame(f: Frame) {
+        if (f.cmd == Proto.CMD_VOICE) {
+            if (voiceFrames == 0) Log.d("← 0x59 flux voix… (1re trame : ${Proto.hex(f.payload)})")
+            voiceFrames++
+            // Chaque trame préfixée par sa longueur (u16 LE) pour pouvoir redécouper le fichier.
+            voice.write(f.payload.size and 0xFF); voice.write(f.payload.size shr 8); voice.write(f.payload)
+            return
+        }
         Log.d("← " + Proto.describe(f))
         if (f.cmd != Proto.CMD_NOTIFY || f.payload.isEmpty()) return
         val p = f.payload
         when (Proto.u8(p, 0)) {
+            10 -> saveVoice()
             1 -> if (p.size >= 7) AppState.lastMedia = "photos ${Proto.u16(p, 1)} · vidéos ${Proto.u16(p, 3)} · audios ${Proto.u16(p, 5)}"
             5 -> AppState.charging = p.size > 2 && Proto.u8(p, 2) == 1
             8 -> if (p.size >= 5) AppState.glassIp = (1..4).joinToString(".") { Proto.u8(p, it).toString() }
         }
+    }
+
+    /** Enregistre le flux voix brut dans files/voix/ (récupérable : adb shell run-as com.bvlab.app …). */
+    private fun saveVoice() {
+        if (voiceFrames == 0) return
+        val bytes = voice.toByteArray(); val n = voiceFrames
+        voice.reset(); voiceFrames = 0
+        try {
+            val dir = java.io.File(app.filesDir, "voix").apply { mkdirs() }
+            val file = java.io.File(dir, "voix_${System.currentTimeMillis()}.bin")
+            file.writeBytes(bytes)
+            Log.d("Flux voix : $n trames, ${bytes.size - 2 * n} octets → ${file.name}")
+        } catch (e: Exception) { Log.d("Flux voix : $n trames (enregistrement échoué : $e)") }
     }
 
     fun cmd(payload: ByteArray) = GlassesBle.send(Proto.CMD_GLASSES, payload)
