@@ -37,8 +37,22 @@ l'usage perso de l'utilisateur : en faire un mode / des options, pas le cœur du
 - Notif `73 05` : payload[1] = **batterie %**, payload[2] = en charge.
 - Notif `73 0B` : toutes les ~3 s tant que le Wi-Fi/live est actif, valeur qui monte (43→92) :
   température ? À surveiller : la batterie a chuté de ~5 %/min en live.
-- Horloge des lunettes non réglée (≈ 18 h de décalage, cf. noms de fichiers et en-tête RTSP `Date`) :
-  l'appli officielle doit envoyer l'heure — commande à trouver.
+- Mise à l'heure **validée** : cmd `0x40`, 16 octets = AA MM JJ hh mm ss en **BCD** (heure locale + 1 s),
+  langue (zh 0, en 1, fr 4 ?, de 5), code fuseau `((décalage_h + 24) % 24) × 2 + 1` (Réunion = 09), `01`,
+  7 × `00`. Accusé `40 | 00`. Envoyée en premier à la connexion (`Proto.timePayload`, `Glasses.onConnected`).
+- Séquence de connexion (appli officielle) : `0x40` heure → `0x47 01 00` capacités → (auth `0x72` si
+  demandée, pas le cas du BV200) → `0x43 00 00` versions → `0x42 00 00` batterie → `0x51 01` volumes.
+- `0x42 00 00` = **batterie** (réponse [0]=%, [1]=en charge), pas une synchro.
+- `0x43` versions : firmware `A02BV_1.00.33_260511`, matériel `A02BV_V1.0`, Wi-Fi `WIFIA02BV_1.00.29`.
+- `0x47` capacités : `01 20 01 00…` → **pas** de choix de résolution, ni HDR, ni orientation, pas d'auth.
+  Les lectures `01 08 xx` reviennent donc vides : le mode vidéo (1600×1200 30 i/s) n'est **pas réglable**.
+- Réglages vidéo `0x41` : `01 02` → `01 02 <orientation> <durée max s u16> <N> <N × u16 s>` (15/30/60/180/
+  540/720 s) ; écrire `02 02 <orientation> <s u16 LE>`. `01 06` → durée max audio (1800 s) ;
+  écrire `02 06 <orientation> <s u16>`. ≥ 9 min : l'appli officielle prévient d'une chauffe.
+- Photo IA (double appui bas, notif `73 02`) : cmd `0xFD`, demander le morceau N avec `01 <N u16 LE>`,
+  réponse `?? | total u16 | index u16 | JPEG` ; morceaux mis bout à bout (`Glasses.fetchAiPhoto`).
+  L'appli officielle l'envoie ensuite à son serveur IA (SSE) avec « Dis-moi ce que tu vois ».
+- Voix bouton IA : cmd `0x59` = paquets Opus 16 kHz mono 20 ms (voir docs/boutons.md).
 - Live : serveur « AW RTSP Streaming » (live555), H.264 Main **1600×1200 30 i/s** + AAC 8 kHz mono.
   Le SDP n'a ni `sprop-parameter-sets` ni `config` AAC → Media3 refusait le flux (écran noir).
   Correctif dans `RtspProxy` : sondage SPS/PPS dans le flux + injection dans le SDP, audio retiré

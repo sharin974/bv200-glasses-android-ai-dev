@@ -24,6 +24,13 @@ usage (l'auteur, par exemple, s'en sert pour filmer ses parties de pêche).
 > ⚠️ Projet personnel **non officiel**, sans lien avec Blackview ni HeyCyan. Les noms de marques
 > appartiennent à leurs propriétaires.
 
+## Et ensuite ?
+
+- Interface définitive, fonctionnement en arrière-plan, transfert automatique, assistant IA au choix.
+- **Montre Blackview R60** (appli iowoFit) : une suite est envisagée pour l'intégrer à la même appli
+  (fréquence cardiaque mesurée régulièrement, affichable sur la montre, dans les lunettes ou en
+  incrustation sur un live). Rien n'est commencé.
+
 ## Télécharger l'APK
 
 Les APK prêts à installer sont publiés dans les
