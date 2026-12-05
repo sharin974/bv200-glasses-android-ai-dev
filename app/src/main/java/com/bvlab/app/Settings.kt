@@ -17,6 +17,15 @@ object Settings {
     fun setLastDevice(c: Context, address: String?, name: String?) =
         prefs(c).edit().putString("lastAddress", address).putString("lastName", name).apply()
 
+    /** Montre (R60, kit MoYoung) associée : adresse, nom. */
+    fun watch(c: Context): Pair<String, String?>? =
+        prefs(c).getString("watchAddress", null)?.let { it to prefs(c).getString("watchName", null) }
+    fun setWatch(c: Context, address: String?, name: String?) =
+        prefs(c).edit().putString("watchAddress", address).putString("watchName", name).apply()
+    /** Mesure FC forcée toutes les N minutes (0 = jamais) : la montre affiche une valeur à jour. */
+    fun watchForceMinutes(c: Context) = prefs(c).getInt("watchForce", 0)
+    fun setWatchForceMinutes(c: Context, v: Int) = prefs(c).edit().putInt("watchForce", v).apply()
+
     /** Télécharger automatiquement les nouveaux médias (après la notification « nouveau média »). */
     fun autoSync(c: Context) = prefs(c).getBoolean("autoSync", true)
     fun setAutoSync(c: Context, v: Boolean) = prefs(c).edit().putBoolean("autoSync", v).apply()
