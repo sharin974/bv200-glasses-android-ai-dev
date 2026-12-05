@@ -66,7 +66,7 @@ private val providers = listOf(
     Provider("claude", "Claude", "Anthropic · clé API", "https://console.anthropic.com/settings/keys"),
     Provider("gpt", "ChatGPT", "OpenAI · clé API", "https://platform.openai.com/api-keys"),
     Provider("gemini", "Gemini", "Google · clé API", "https://aistudio.google.com/app/apikey"),
-    Provider("ga", "Assistant du téléphone", "Google, Home Assistant… · sans clé, voix seule", null),
+    Provider("ga", "Assistant du téléphone", "Gemini, Home Assistant… · sans clé, voix seule", null),
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -141,7 +141,7 @@ private fun PhoneAssistantCard() {
         val apps = remember { com.bvlab.app.PhoneAssistants.list(ctx) }
         var chosen by remember {
             mutableStateOf(Settings.phoneAssistant(ctx).takeIf { k -> apps.any { it.key == k } }
-                ?: apps.firstOrNull { it.pkg == com.bvlab.app.PhoneAssistants.GOOGLE }?.key ?: apps.firstOrNull()?.key)
+                ?: apps.firstOrNull()?.key)
         }
         Text("Appli lancée", style = MaterialTheme.typography.labelMedium, color = Bv.Muted)
         if (apps.isEmpty()) Text("Aucune appli assistant trouvée sur ce téléphone.", style = MaterialTheme.typography.bodySmall, color = Bv.Amber)
