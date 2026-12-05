@@ -81,6 +81,10 @@ Montre → téléphone : `67 op` (0/6/7 lecture-pause, 1 préc., 2 suiv., 3 racc
   4. fin : `6E FF FF <CRC hi lo>` (CRC16 « Nordic », départ 0xFEEA) → `6E 00 00 00 00` si OK, `6E FF FF FF FF` sinon
      (ou pour abandonner, avec le MD5 remis à zéro).
 - Choix du cadran affiché : `19 <index>`, lire `29`.
+- **Validé sur la R60 (2026-12-05)** : la montre demande des morceaux de **10 240 octets** (`BA 01 00 28`), à découper
+  en écritures ≤ 244 sur FEE6 ; 552 760 octets en 32 s, CRC OK. Rendu : bloc aligné à gauche (heure en gras, infos en
+  petit au-dessus / en dessous), en bas ou en haut selon la position. L'info FC affiche la **dernière mesure
+  automatique** (« FC à la journée »).
 
 ## Idée pour l'affichage sur la montre
 
