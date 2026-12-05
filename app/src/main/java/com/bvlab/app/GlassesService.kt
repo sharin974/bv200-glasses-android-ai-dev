@@ -48,6 +48,10 @@ class GlassesService : Service() {
             ACTION_PHOTO -> Glasses.cmd(Proto.PHOTO)
             ACTION_VIDEO -> Glasses.cmd(Proto.VIDEO_START)
             ACTION_SYNC -> Glasses.syncMedia()
+            ACTION_AUDIO -> if (GlassesBle.isReady) {
+                val on = AppState.classicBtOn != false
+                Glasses.setClassicBt(!on); AppState.classicBtOn = !on; updateNotification()
+            }
             ACTION_STOP -> { stopSelf(); return START_NOT_STICKY }
         }
         // Reconnexion aux dernières lunettes si besoin (ex. service relancé par le système)
@@ -65,14 +69,16 @@ class GlassesService : Service() {
     private fun text(): String {
         val ble = AppState.bleState
         val bat = AppState.battery?.let { " · 🔋 $it %${if (AppState.charging == true) " ⚡" else ""}" } ?: ""
+        val audio = when (AppState.classicBtOn) { false -> " · audio coupé"; else -> "" }
         val sync = AppState.syncStatus.takeIf { it != "—" }?.let { "\nSynchro : $it" } ?: ""
-        return "$ble$bat$sync"
+        return "$ble$bat$audio$sync"
     }
 
     private fun updateNotification() {
         val t = text()
         if (t == lastText) return
         lastText = t
+        AudioTileService.update(this)
         getSystemService(NotificationManager::class.java).notify(ID, build())
     }
 
@@ -97,7 +103,7 @@ class GlassesService : Service() {
             .setOnlyAlertOnce(true)
             .addAction(Notification.Action.Builder(null, "📸 Photo", action(ACTION_PHOTO)).build())
             .addAction(Notification.Action.Builder(null, "🎥 Vidéo", action(ACTION_VIDEO)).build())
-            .addAction(Notification.Action.Builder(null, "⬇ Synchro", action(ACTION_SYNC)).build())
+            .addAction(Notification.Action.Builder(null, if (AppState.classicBtOn == false) "Rallumer l'audio" else "Couper l'audio", action(ACTION_AUDIO)).build())
             .build()
     }
 
@@ -107,6 +113,7 @@ class GlassesService : Service() {
         const val ACTION_PHOTO = "com.bvlab.app.PHOTO"
         const val ACTION_VIDEO = "com.bvlab.app.VIDEO"
         const val ACTION_SYNC = "com.bvlab.app.SYNC"
+        const val ACTION_AUDIO = "com.bvlab.app.AUDIO"
         const val ACTION_STOP = "com.bvlab.app.STOP"
 
         var running: Boolean
