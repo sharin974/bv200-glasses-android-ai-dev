@@ -34,6 +34,7 @@
     <!-- Santé Connect : écrire la fréquence cardiaque de la montre -->
     <uses-permission android:name="android.permission.health.WRITE_HEART_RATE" />
     <uses-permission android:name="android.permission.health.WRITE_STEPS" />
+    <uses-permission android:name="android.permission.health.WRITE_SLEEP" />
 
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="true" />
 

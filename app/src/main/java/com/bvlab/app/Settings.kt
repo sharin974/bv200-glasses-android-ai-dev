@@ -33,6 +33,10 @@ object Settings {
     fun notifyCalls(c: Context) = prefs(c).getBoolean("notifyCalls", true)
     fun setNotifyCalls(c: Context, v: Boolean) = prefs(c).edit().putBoolean("notifyCalls", v).apply()
 
+    /** Renvoie chaque mesure automatique à la montre (cmd 0x6F) pour que le cadran l'affiche. */
+    fun watchPushHr(c: Context) = prefs(c).getBoolean("watchPushHr", true)
+    fun setWatchPushHr(c: Context, v: Boolean) = prefs(c).edit().putBoolean("watchPushHr", v).apply()
+
     fun healthSync(c: Context) = prefs(c).getBoolean("healthSync", false)
     fun setHealthSync(c: Context, v: Boolean) = prefs(c).edit().putBoolean("healthSync", v).apply()
 

@@ -51,6 +51,15 @@ Valeurs < 40 ou > 200 = pas de mesure.
   R60 : `888 pas, 737 m, 51 kcal` lus à la connexion.
 - Historique : `33 jj` (0 aujourd'hui … 2) → `33 jj` + mêmes champs ; `B6 00 jj` (0-6) → champs de 4 octets.
 
+## Sommeil
+
+- `32` → nuit en cours / dernière (date = aujourd'hui, ou demain après 20 h) ; `33 03` / `33 04` → veille / avant-veille
+  (réponse `33 <03|04> …`) ; `B6 01 jj` → par jour.
+- Format `32` / `33` : triplets `[état, heure, minute]`, chaque point = début d'une phase qui dure jusqu'au suivant
+  (état du dernier ignoré). États : 0 éveillé, 1 léger, 2 profond, 3 paradoxal (REM).
+- Format `B6 01 jj` : u16 petit-boutiste, bits 0-3 état, 4-9 heure, 10-15 minute.
+- R60 le 2026-12-05 à 23 h : `32` vide, `33 03` → `03 00 00 00` (pas de nuit enregistrée), `B6 01 00` sans réponse.
+
 ## Notifications (cmd `0x41`)
 
 | Fonction | Envoi |
@@ -81,6 +90,8 @@ Montre → téléphone : `67 op` (0/6/7 lecture-pause, 1 préc., 2 suiv., 3 racc
   4. fin : `6E FF FF <CRC hi lo>` (CRC16 « Nordic », départ 0xFEEA) → `6E 00 00 00 00` si OK, `6E FF FF FF FF` sinon
      (ou pour abandonner, avec le MD5 remis à zéro).
 - Choix du cadran affiché : `19 <index>`, lire `29`.
+- FC envoyée à la montre : `6F <bpm>` (« FC de l'ECG » dans le kit) ; essai pour mettre à jour l'info FC du cadran,
+  qui reste sinon sur la dernière mesure **ponctuelle** (pas les mesures « à la journée »).
 - **Validé sur la R60 (2026-12-05)** : la montre demande des morceaux de **10 240 octets** (`BA 01 00 28`), à découper
   en écritures ≤ 244 sur FEE6 ; 552 760 octets en 32 s, CRC OK. Rendu : bloc aligné à gauche (heure en gras, infos en
   petit au-dessus / en dessous), en bas ou en haut selon la position. L'info FC affiche la **dernière mesure

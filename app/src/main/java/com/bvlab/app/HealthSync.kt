@@ -5,6 +5,7 @@ import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.StepsRecord
+import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.metadata.Device
 import androidx.health.connect.client.records.metadata.Metadata
 import kotlinx.coroutines.CoroutineScope
@@ -21,7 +22,8 @@ import java.time.ZoneOffset
 object HealthSync {
     private val HR = HealthPermission.getWritePermission(HeartRateRecord::class)
     private val STEPS = HealthPermission.getWritePermission(StepsRecord::class)
-    val permissions = setOf(HR, STEPS)
+    private val SLEEP = HealthPermission.getWritePermission(SleepSessionRecord::class)
+    val permissions = setOf(HR, STEPS, SLEEP)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     fun available(c: Context) = HealthConnectClient.getSdkStatus(c) == HealthConnectClient.SDK_AVAILABLE
@@ -84,6 +86,34 @@ object HealthSync {
                 HealthConnectClient.getOrCreate(c).insertRecords(records)
                 Log.d("Santé Connect : ${records.size} mesure(s) de FC enregistrée(s)")
             } catch (e: Exception) { Log.d("Santé Connect : échec $e") }
+        }
+    }
+
+    /** Nuit de sommeil avec ses phases ; un enregistrement par nuit (version = minutes de sommeil). */
+    fun writeSleep(c: Context, n: SleepNight) {
+        if (!Settings.healthSync(c) || n.segs.isEmpty()) return
+        scope.launch {
+            try {
+                if (!grantedSet(c).contains(SLEEP)) { Log.d("Santé Connect : autorisation « sommeil » manquante"); return@launch }
+                val zone = java.time.ZoneId.systemDefault()
+                fun inst(t: java.time.LocalDateTime) = t.atZone(zone).toInstant()
+                val start = inst(n.start!!); val end = inst(n.end!!)
+                val stages = n.segs.map { s ->
+                    SleepSessionRecord.Stage(inst(s.start), inst(s.end), when (s.state) {
+                        0 -> SleepSessionRecord.STAGE_TYPE_AWAKE; 1 -> SleepSessionRecord.STAGE_TYPE_LIGHT
+                        2 -> SleepSessionRecord.STAGE_TYPE_DEEP; else -> SleepSessionRecord.STAGE_TYPE_REM
+                    })
+                }
+                val device = Device(manufacturer = "Blackview", model = Watch.name ?: "Montre", type = Device.TYPE_WATCH)
+                val r = SleepSessionRecord(
+                    startTime = start, startZoneOffset = zone.rules.getOffset(start),
+                    endTime = end, endZoneOffset = zone.rules.getOffset(end), stages = stages,
+                    metadata = Metadata(clientRecordId = "r60-sleep-${n.date.toString().replace("-", "")}", clientRecordVersion = n.asleep.toLong(),
+                        device = device, recordingMethod = Metadata.RECORDING_METHOD_AUTOMATICALLY_RECORDED),
+                )
+                HealthConnectClient.getOrCreate(c).insertRecords(listOf(r))
+                Log.d("Santé Connect : nuit de ${n.asleep} min enregistrée")
+            } catch (e: Exception) { Log.d("Santé Connect (sommeil) : échec $e") }
         }
     }
 }
