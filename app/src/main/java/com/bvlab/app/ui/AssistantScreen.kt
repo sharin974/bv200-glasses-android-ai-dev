@@ -120,7 +120,56 @@ fun AssistantScreen(go: (Screen) -> Unit) {
                     Text("Double appui sur le bouton du bas$NNBSP: la photo (384×288) s’affichera ici.", style = MaterialTheme.typography.bodySmall, color = Bv.Muted)
                 }
             }
+            SectionLabel("Diagnostic micro")
+            MicDiagnosticCard()
             Spacer(Modifier.height(8.dp))
+        }
+    }
+}
+
+/** Enregistre quelques secondes depuis chaque micro pour savoir qui entend quoi (fichiers dans Music/BV200). */
+@Composable
+private fun MicDiagnosticCard() {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf<String?>(null) }
+    val results = remember { androidx.compose.runtime.mutableStateListOf<com.bvlab.app.MicTest.Result>() }
+    var mic by remember { mutableStateOf(ctx.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) }
+    val micLauncher = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { mic = it }
+    fun run(label: String, block: () -> com.bvlab.app.MicTest.Result) {
+        busy = label
+        scope.launch {
+            val r = withContext(Dispatchers.IO) { block() }
+            results.add(0, r); busy = null
+        }
+    }
+    BvCard {
+        Text("Parlez pendant l’enregistrement (4${NBSP}s), puis réécoutez. Le niveau indique si le micro a entendu quelque chose.",
+            style = MaterialTheme.typography.bodySmall, color = Bv.Muted)
+        if (!mic) PrimaryButton("Autoriser le micro", { micLauncher.launch(android.Manifest.permission.RECORD_AUDIO) }, Modifier.fillMaxWidth(), icon = BvIcons.Mic)
+        else {
+            SecondaryButton(if (busy == "tel") "Enregistrement… parlez" else "Micro du téléphone", { run("tel") { com.bvlab.app.MicTest.record(ctx, bluetooth = false) } },
+                Modifier.fillMaxWidth(), icon = BvIcons.Mic, enabled = busy == null)
+            SecondaryButton(if (busy == "bt") "Enregistrement… parlez" else "Micro Bluetooth des lunettes", { run("bt") { com.bvlab.app.MicTest.record(ctx, bluetooth = true) } },
+                Modifier.fillMaxWidth(), icon = BvIcons.Headset, enabled = busy == null)
+        }
+        SecondaryButton("Dernière voix du bouton du haut", { run("ble") { com.bvlab.app.MicTest.lastGlassesVoice(ctx) } },
+            Modifier.fillMaxWidth(), icon = BvIcons.Glasses, enabled = busy == null)
+        for (r in results.take(4)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Bv.Bg).padding(horizontal = 12.dp, vertical = 8.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(r.title, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium))
+                    if (r.error != null) Text(r.error, style = MaterialTheme.typography.bodySmall, color = Bv.Amber)
+                    else {
+                        Text(r.device, style = MaterialTheme.typography.bodySmall, color = Bv.Muted)
+                        val heard = r.peakDb > -35
+                        Text("Niveau max ${r.peakDb}${NNBSP}dB · %.1f${NBSP}s · ${if (heard) "son capté" else "quasi silence"}".format(r.seconds),
+                            style = MaterialTheme.typography.bodySmall, color = if (heard) Bv.Teal else Bv.Amber)
+                    }
+                }
+                r.uri?.let { u -> IconButton(onClick = { com.bvlab.app.MicTest.play(ctx, u) }) { Icon(BvIcons.Play, "Réécouter", tint = Bv.Teal) } }
+            }
         }
     }
 }

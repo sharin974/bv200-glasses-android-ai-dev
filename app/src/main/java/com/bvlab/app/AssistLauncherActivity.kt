@@ -16,6 +16,9 @@ class AssistLauncherActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Par-dessus l'écran de verrouillage et en rallumant l'écran, comme l'appui long sur le bouton marche
+        setShowWhenLocked(true)
+        setTurnScreenOn(true)
         overridePendingTransition(0, 0)
     }
 
