@@ -187,6 +187,9 @@ object Proto {
         lens.mapIndexed { i, l -> val t = String(p, o, l, Charsets.UTF_8); o += l; "${names[i]} $t" }.joinToString(" · ")
     } catch (_: Exception) { null }
 
+    /** Version du firmware (1er texte de la réponse 0x43), ex. « A02BV_1.00.33_260511 ». */
+    fun firmware(p: ByteArray): String? = try { String(p, 9, u16(p, 1), Charsets.UTF_8) } catch (_: Exception) { null }
+
     /** Réponse `01 08 <type> <index actuel> <N> <N × (larg u16, haut u16, fps u8, 3 octets)>`. */
     private fun resolutions(p: ByteArray): String {
         val kind = when (u8(p, 2)) { 1 -> "photo"; 2 -> "vidéo horizontale"; 4 -> "vidéo verticale"; 7 -> "HDR"; else -> "type ${u8(p, 2)}" }

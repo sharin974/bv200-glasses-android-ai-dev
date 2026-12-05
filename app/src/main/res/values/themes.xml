@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Fond bleu nuit dès le lancement (pas de flash blanc) -->
+    <style name="Theme.BvLab" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/bv_background</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">#FF0B1830</item>
+    </style>
+</resources>

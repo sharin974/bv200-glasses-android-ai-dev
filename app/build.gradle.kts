@@ -14,8 +14,8 @@ android {
         applicationId = "com.bvlab.app"
         minSdk = 29          // WifiNetworkSpecifier (connexion au hotspot des lunettes)
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0-test"
+        versionCode = 2
+        versionName = "0.2.0-test"
     }
 
     // Signature des APK publiés : clé hors dépôt, décrite dans keystore.properties (non versionné).

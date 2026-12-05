@@ -25,6 +25,18 @@ object Settings {
     fun audioOffWhenCharging(c: Context) = prefs(c).getBoolean("audioOffCharging", false)
     fun setAudioOffWhenCharging(c: Context, v: Boolean) = prefs(c).edit().putBoolean("audioOffCharging", v).apply()
 
+    /** Assistant IA (bêta) : fournisseur choisi, clés API, serveur local (Ollama). */
+    fun aiProvider(c: Context) = prefs(c).getString("aiProvider", "local")!!
+    fun setAiProvider(c: Context, v: String) = prefs(c).edit().putString("aiProvider", v).apply()
+    fun apiKey(c: Context, provider: String) = prefs(c).getString("key_$provider", "")!!
+    fun setApiKey(c: Context, provider: String, v: String) = prefs(c).edit().putString("key_$provider", v.trim()).apply()
+    fun localUrl(c: Context) = prefs(c).getString("localUrl", "http://192.168.1.20:11434")!!
+    fun setLocalUrl(c: Context, v: String) = prefs(c).edit().putString("localUrl", v.trim().trimEnd('/')).apply()
+    fun localModel(c: Context) = prefs(c).getString("localModel", "")!!
+    fun setLocalModel(c: Context, v: String) = prefs(c).edit().putString("localModel", v.trim()).apply()
+    fun localToken(c: Context) = prefs(c).getString("localToken", "")!!
+    fun setLocalToken(c: Context, v: String) = prefs(c).edit().putString("localToken", v.trim()).apply()
+
     /** Délai avant le transfert auto, pour regrouper plusieurs photos / vidéos d'affilée. */
     const val AUTO_SYNC_DELAY_MS = 20_000L
 

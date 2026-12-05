@@ -51,6 +51,7 @@ object MediaSync {
         }
         val uri = ctx.contentResolver.insert(MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), values)!!
         ctx.contentResolver.openOutputStream(uri)!!.use { it.write(bytes) }
+        ui { AppState.mediaVersion++ }
         fileName
     } catch (e: Exception) { Log.d("Enregistrement $fileName échoué : $e"); null }
 
@@ -96,6 +97,7 @@ object MediaSync {
             }
             values.clear(); values.put(MediaStore.MediaColumns.IS_PENDING, 0)
             resolver.update(uri, values, null, null)
+            ui { AppState.mediaVersion++ }
             val s = (System.currentTimeMillis() - t0).coerceAtLeast(1) / 1000.0
             Log.d("⬇ $fileName : %.1f Mo en %.1f s (%.1f Mo/s) → $dir".format(bytes / 1e6, s, bytes / 1e6 / s))
             true
