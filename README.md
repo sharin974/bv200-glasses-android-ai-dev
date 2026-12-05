@@ -53,7 +53,7 @@ Les APK compilés ne sont pas versionnés (voir `.gitignore`).
 
 - [ ] Connexion BLE + « Prêt »
 - [ ] Photo / vidéo déclenchées depuis l'appli
-- [ ] Carte des boutons : chaque geste des lunettes → noter la trame `←`
+- [ ] Carte des boutons : chaque geste des lunettes → noter la trame `←` dans [docs/boutons.md](docs/boutons.md)
 - [ ] Notification « MÉDIAS » reçue après une photo prise au bouton
 - [ ] Synchro → fichiers dans la Galerie + débit (Mo/s) dans le journal
 - [ ] « Lire réglages vidéo » → copier le journal (pour décoder les modes 720p/1080p/1200p)
