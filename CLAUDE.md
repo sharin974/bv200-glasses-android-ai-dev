@@ -52,6 +52,13 @@ l'usage perso de l'utilisateur : en faire un mode / des options, pas le cœur du
 - Photo IA (double appui bas, notif `73 02`) : cmd `0xFD`, demander le morceau N avec `01 <N u16 LE>`,
   réponse `?? | total u16 | index u16 | JPEG` ; morceaux mis bout à bout (`Glasses.fetchAiPhoto`).
   L'appli officielle l'envoie ensuite à son serveur IA (SSE) avec « Dis-moi ce que tu vois ».
+- Stabilisation (appli officielle, EIS Allwinner `libaweis_jni.so`, propriétaire + licence) : faite sur le
+  téléphone après téléchargement, réglage `openEis`. Version gyro : les lunettes collent après le MP4 un
+  fichier gyro + un fichier PTS et une table de fin `…Thisadir` (8 derniers octets) ; calibration via
+  cmd `0x53`, licence via `0x55`. Sinon recadrage 80 % par l'image. **BV200 : capacité `useGyro` absente
+  (0x47 payload[4] bit 4 = 0) et MP4 sans `Thisadir`** → pas de données gyro, l'appli officielle ne doit
+  pas stabiliser ces fichiers. Pour BV Lab : stabilisation par l'image (FFmpeg vidstab) + export 720p.
+- Photo IA validée : vignette **384×288** (~15 Ko, 15 morceaux, 1,7 s).
 - Voix bouton IA : cmd `0x59` = paquets Opus 16 kHz mono 20 ms (voir docs/boutons.md).
 - Live : serveur « AW RTSP Streaming » (live555), H.264 Main **1600×1200 30 i/s** + AAC 8 kHz mono.
   Le SDP n'a ni `sprop-parameter-sets` ni `config` AAC → Media3 refusait le flux (écran noir).
