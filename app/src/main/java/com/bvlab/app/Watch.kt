@@ -87,6 +87,7 @@ object Watch {
             val looks = moyoung || n.contains("R60", true) || n.contains("watch", true) || n.contains("band", true)
             val d = FoundDevice(n, r.device.address, r.rssi, looks)
             ui {
+                if (found.any { it.address == d.address && it.name.endsWith("(appairée)") }) return@ui
                 val l = found.filter { it.address != d.address } + d
                 found.clear(); found.addAll(l.sortedWith(compareByDescending<FoundDevice> { it.looksLikeGlasses }.thenByDescending { it.rssi }))
             }
@@ -96,6 +97,12 @@ object Watch {
     fun startScan() {
         val s = adapter?.bluetoothLeScanner ?: return
         found.clear()
+        // Montres déjà appairées au téléphone (elles n'émettent souvent plus de signal de recherche)
+        adapter?.bondedDevices.orEmpty().filter { it.type != BluetoothDevice.DEVICE_TYPE_CLASSIC }.forEach { b ->
+            val n = b.name ?: return@forEach
+            found.add(FoundDevice("$n (appairée)", b.address, 0, n.contains("R60", true) || n.contains("watch", true)))
+        }
+        found.sortByDescending { it.looksLikeGlasses }
         s.startScan(null, ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(), scanCb)
         state = "Recherche…"
         main.postDelayed({ stopScan() }, 10_000)
@@ -108,7 +115,8 @@ object Watch {
 
     // ---------------------------------------------------------------- connexion
 
-    fun connect(address: String, n: String?, auto: Boolean = false) {
+    fun connect(address: String, n0: String?, auto: Boolean = false) {
+        val n = n0?.removeSuffix(" (appairée)")
         stopScan(); close()
         userDisconnect = false
         Settings.setWatch(ctx, address, n)
