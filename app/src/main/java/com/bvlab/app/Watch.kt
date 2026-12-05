@@ -405,16 +405,28 @@ object Watch {
         return c
     }
 
+    /** Morceau demandé par la montre (jusqu'à 10 Ko sur la R60) découpé en écritures BLE ≤ MTU sur FEE6. */
     private fun writeFile(part: ByteArray) {
         val g = gatt ?: return; val c = fileChar ?: return
         val noAck = c.properties and BluetoothGattCharacteristic.PROPERTY_WRITE == 0
         val type = if (noAck) BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE else BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
-        enqueue {
-            waitWriteCb = !noAck
-            val ok = if (Build.VERSION.SDK_INT >= 33) g.writeCharacteristic(c, part, type) == BluetoothGatt.GATT_SUCCESS
-            else { c.writeType = type; c.value = part; g.writeCharacteristic(c) }
-            if (!ok) { Log.d("⌚ Écriture FEE6 refusée"); waitWriteCb = false; busy = false; next() }
-            else if (noAck) main.postDelayed({ busy = false; next() }, 20)
+        val size = chunk.coerceIn(20, 244)
+        var i = 0
+        while (i < part.size) {
+            val piece = part.copyOfRange(i, minOf(i + size, part.size))
+            enqueue {
+                try {
+                    waitWriteCb = !noAck
+                    val ok = if (Build.VERSION.SDK_INT >= 33) g.writeCharacteristic(c, piece, type) == BluetoothGatt.GATT_SUCCESS
+                    else { c.writeType = type; c.value = piece; g.writeCharacteristic(c) }
+                    if (!ok) { Log.d("⌚ Écriture FEE6 refusée"); waitWriteCb = false; busy = false; next() }
+                    else if (noAck) main.postDelayed({ busy = false; next() }, 8)
+                } catch (e: Exception) {
+                    Log.d("⌚ Écriture FEE6 en erreur : $e"); waitWriteCb = false; busy = false
+                    queue.clear(); abortFaceTransfer(true, "erreur Bluetooth")
+                }
+            }
+            i += size
         }
     }
 
@@ -556,6 +568,7 @@ object Watch {
     fun send(cmd: Int, payload: ByteArray = ByteArray(0), forceV1: Boolean = false) {
         val g = gatt; val c = writeChar
         if (g == null || c == null) { Log.d("⌚ Pas connectée"); return }
+        if (faceData != null && cmd != 0x6E && cmd != 0x38) { Log.d("⌚ Envoi du fond en cours : 0x%02X reporté".format(cmd)); return }
         val f = frame(cmd, payload, forceV1)
         Log.d("⌚ → ${Proto.hex(f)}")
         val size = if (v1 || forceV1) 20 else chunk

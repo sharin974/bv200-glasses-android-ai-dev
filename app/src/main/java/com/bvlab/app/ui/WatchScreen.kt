@@ -194,7 +194,7 @@ private fun ForcedMeasureCard() {
             IconBadge(BvIcons.Refresh)
             Column(Modifier.weight(1f)) {
                 Text("Mesure forcée par BV Lab", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium))
-                Text("Lance une mesure à intervalle régulier : l’écran de la montre affiche une valeur à jour. Consomme plus de batterie.",
+                Text("Inutile pour le suivi : BV Lab reçoit déjà les mesures « FC à la journée » de la montre. Ceci ouvre l’écran de mesure de la montre à chaque fois (batterie).",
                     style = MaterialTheme.typography.bodySmall, color = Bv.Muted)
             }
         }
