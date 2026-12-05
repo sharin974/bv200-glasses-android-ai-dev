@@ -34,6 +34,15 @@
 
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="true" />
 
+    <!-- Applis assistant que le bouton du haut peut lancer (Google, Home Assistant, Claude, ChatGPT…) -->
+    <queries>
+        <intent><action android:name="android.intent.action.VOICE_ASSIST" /></intent>
+        <intent><action android:name="android.intent.action.ASSIST" /></intent>
+        <intent><action android:name="android.intent.action.VOICE_COMMAND" /></intent>
+        <intent><action android:name="android.speech.RecognitionService" /></intent>
+        <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
+    </queries>
+
     <application
         android:label="BV Lab"
         android:icon="@mipmap/ic_launcher"

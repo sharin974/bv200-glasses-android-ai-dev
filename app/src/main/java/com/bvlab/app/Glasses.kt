@@ -205,18 +205,19 @@ object Glasses {
     fun takePhoto() = cmd(Proto.PHOTO)
 
     /**
-     * Lance l'assistant vocal du téléphone (Google Assistant), comme le bouton d'un casque Bluetooth.
+     * Lance l'assistant vocal du téléphone choisi dans l'onglet IA (Google, Home Assistant, Claude, ChatGPT…),
+     * en visant directement son activité : pas de fenêtre « ouvrir avec ».
      * Depuis l'arrière-plan, Android ne l'autorise que si « Afficher par-dessus les autres applis » est accordé.
      */
     fun launchPhoneAssistant() {
-        val flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK
-        for (action in listOf(android.content.Intent.ACTION_VOICE_COMMAND, "android.intent.action.VOICE_ASSIST", android.content.Intent.ACTION_ASSIST)) {
-            try {
-                app.startActivity(android.content.Intent(action).addFlags(flags))
-                Log.d("Assistant du téléphone lancé ($action)")
-                return
-            } catch (e: Exception) { Log.d("Assistant : $action indisponible (${e.javaClass.simpleName})") }
-        }
+        val all = PhoneAssistants.list(app)
+        val chosen = all.firstOrNull { it.key == Settings.phoneAssistant(app) }
+            ?: all.firstOrNull { it.pkg == PhoneAssistants.GOOGLE } ?: all.firstOrNull()
+        if (chosen == null) { Log.d("Assistant : aucune appli assistant sur le téléphone"); return }
+        try {
+            app.startActivity(chosen.intent())
+            Log.d("Assistant du téléphone lancé : ${chosen.label} (${chosen.action.substringAfterLast('.')})")
+        } catch (e: Exception) { Log.d("Assistant : ${chosen.label} impossible à lancer ($e)") }
     }
 
     /** Démarre une vidéo. Pas de trame de départ : l'état « REC » est local, fini par la notif médias (vidéos +1). */

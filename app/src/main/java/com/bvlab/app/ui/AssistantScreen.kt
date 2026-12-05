@@ -66,7 +66,7 @@ private val providers = listOf(
     Provider("claude", "Claude", "Anthropic · clé API", "https://console.anthropic.com/settings/keys"),
     Provider("gpt", "ChatGPT", "OpenAI · clé API", "https://platform.openai.com/api-keys"),
     Provider("gemini", "Gemini", "Google · clé API", "https://aistudio.google.com/app/apikey"),
-    Provider("ga", "Google Assistant", "Sans clé · voix seule", null),
+    Provider("ga", "Assistant du téléphone", "Google, Home Assistant… · sans clé, voix seule", null),
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -125,6 +125,7 @@ fun AssistantScreen(go: (Screen) -> Unit) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PhoneAssistantCard() {
     val ctx = LocalContext.current
@@ -135,8 +136,25 @@ private fun PhoneAssistantCard() {
         lifecycle.addObserver(obs); onDispose { lifecycle.removeObserver(obs) }
     }
     BvCard {
-        Text("Appui court sur le bouton du haut$NNBSP: l’assistant Google du téléphone s’ouvre et vous écoute. Aucune clé, mais pas d’analyse de photo.",
+        Text("Appui court sur le bouton du haut$NNBSP: l’assistant du téléphone s’ouvre et vous écoute. Aucune clé, mais pas d’analyse de photo.",
             style = MaterialTheme.typography.bodySmall, color = Bv.Muted)
+        val apps = remember { com.bvlab.app.PhoneAssistants.list(ctx) }
+        var chosen by remember {
+            mutableStateOf(Settings.phoneAssistant(ctx).takeIf { k -> apps.any { it.key == k } }
+                ?: apps.firstOrNull { it.pkg == com.bvlab.app.PhoneAssistants.GOOGLE }?.key ?: apps.firstOrNull()?.key)
+        }
+        Text("Appli lancée", style = MaterialTheme.typography.labelMedium, color = Bv.Muted)
+        if (apps.isEmpty()) Text("Aucune appli assistant trouvée sur ce téléphone.", style = MaterialTheme.typography.bodySmall, color = Bv.Amber)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (a in apps) {
+                val sel = a.key == chosen
+                Text(
+                    a.label, color = if (sel) Bv.Bg else Bv.Text, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(if (sel) Bv.Teal else Bv.Bg)
+                        .clickable { chosen = a.key; Settings.setPhoneAssistant(ctx, a.key) }.heightIn(min = 40.dp).padding(horizontal = 12.dp, vertical = 10.dp),
+                )
+            }
+        }
         RowsCard({
             ListRow("Lancer appli fermée", BvIcons.Shield,
                 if (overlay) "Autorisé" else "Autorisez « Afficher par-dessus les autres applis »",

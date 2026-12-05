@@ -48,6 +48,10 @@ object Settings {
     fun speakAnswer(c: Context) = prefs(c).getBoolean("speakAnswer", true)
     fun setSpeakAnswer(c: Context, v: Boolean) = prefs(c).edit().putBoolean("speakAnswer", v).apply()
 
+    /** Appli assistant du téléphone lancée par le bouton du haut (composant « paquet/activité|action »), vide = Google. */
+    fun phoneAssistant(c: Context) = prefs(c).getString("phoneAssistant", "")!!
+    fun setPhoneAssistant(c: Context, v: String) = prefs(c).edit().putString("phoneAssistant", v).apply()
+
     /** « Afficher par-dessus les autres applis » : permet de lancer l'assistant appli fermée / en arrière-plan. */
     fun canDrawOverlays(c: Context) = AndroidSettings.canDrawOverlays(c)
     fun requestOverlay(c: Context) {
