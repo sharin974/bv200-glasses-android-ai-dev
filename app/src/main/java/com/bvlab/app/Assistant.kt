@@ -47,6 +47,7 @@ object Assistant {
     /** Notif 73 0A : fin de la capture voix, avec les paquets Opus reçus. */
     fun onVoiceEnd(packets: List<ByteArray>) {
         listening = false
+        if (packets.isNotEmpty()) lastVoicePackets = packets
         if (!usesApi) return
         if (packets.size < 10) { ui { AppState.aiStatus = null }; Log.d("Assistant : voix trop courte (${packets.size} paquets)"); return }
         val photo = lastPhoto?.takeIf { System.currentTimeMillis() - lastPhotoAt < PHOTO_WITH_QUESTION_MS }
@@ -128,6 +129,9 @@ object Assistant {
         val jpeg = if (withPhoto) lastPhotoBytes else null
         scope.launch { askAndSpeak(if (jpeg != null) Settings.photoPrompt(app) else "Présente-toi en une phrase.", jpeg) }
     }
+
+    /** Dernière voix captée par les lunettes (diagnostic micro). */
+    @Volatile var lastVoicePackets: List<ByteArray>? = null
 
     /** Dernière photo IA (pour le test « avec photo »). */
     @Volatile var lastPhotoBytes: ByteArray? = null
