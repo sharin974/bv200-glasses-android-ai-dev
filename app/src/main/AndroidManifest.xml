@@ -29,6 +29,7 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- Raccrocher depuis la montre -->
     <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />
+    <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- Lancer l'assistant vocal depuis l'arrière-plan (bouton du haut des lunettes) -->
