@@ -10,6 +10,8 @@
         tools:targetApi="s" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="32" />
+    <!-- Météo envoyée à la montre (position approximative) -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
     <!-- Wi-Fi (hotspot des lunettes) -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />

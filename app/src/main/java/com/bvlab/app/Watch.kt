@@ -88,6 +88,7 @@ object Watch {
     fun init(c: Context) {
         if (::ctx.isInitialized) return
         ctx = c.applicationContext
+        WatchMore.init(ctx)
         Settings.watch(ctx)?.let { name = it.second; state = "Déconnectée" }
     }
 
@@ -250,6 +251,7 @@ object Watch {
             send(0xB9, byteArrayOf(0x14, 0))              // types de messages connus
             if (Settings.notifyApps(ctx).isNotEmpty()) send(0x1C, byteArrayOf(1))   // « autres applis » activé sur la montre
             send(0x39)                                    // cadran personnalisable
+            WatchMore.queryAll()                          // réglages, réveils, météo
             startForcedMeasureIfEnabled()
             main.removeCallbacks(historyTick); main.postDelayed(historyTick, 2_000)
         }, 800)
@@ -313,13 +315,14 @@ object Watch {
             0xB9 -> if (p.size >= 3 && p[0].toInt() == 0x14) {
                 msgTypes = (3 until p.size).map { p[it].toInt() and 0xFF }.toSet()
                 Log.d("⌚ Types de messages : ${msgTypes!!.sorted()}")
-            }
+            } else WatchMore.onFrame(cmd, p)
             0x39 -> FaceLayout.parse(p)?.let { face = it; Log.d("⌚ Cadran : $it") }
             0x6E -> onFaceTransfer(p)
             0xBA -> if (p.size >= 3 && p[0].toInt() == 1) {
                 facePacket = (p[1].toInt() and 0xFF) or ((p[2].toInt() and 0xFF) shl 8)
                 Log.d("⌚ Fichier : paquets de $facePacket octets")
             }
+            else -> WatchMore.onFrame(cmd, p)
         }
     }
 
@@ -511,6 +514,7 @@ object Watch {
             if (!ready) return
             requestDayHistory()
             main.postDelayed({ requestSleep() }, 6_000)
+            main.postDelayed({ WatchMore.sendWeather() }, 9_000)
             main.postDelayed(this, 30 * 60_000L)   // toutes les 30 min
         }
     }
