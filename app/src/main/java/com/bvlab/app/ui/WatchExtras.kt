@@ -249,3 +249,86 @@ fun FaceCard() {
         }, Modifier.fillMaxWidth(), icon = BvIcons.Upload, enabled = Watch.ready && Watch.faceProgress?.startsWith("Envoi") != true)
     }
 }
+
+// ---------------------------------------------------------------- FC à la journée : graphique 00 h → 24 h
+
+@Composable
+fun DayHrChart() {
+    val slots = Watch.dayHrSlots
+    val pts = (0 until 288).mapNotNull { k -> slots[k].takeIf { it in 40..200 }?.let { k to it } }
+    val today = java.time.LocalDate.now().atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+    val live = Watch.history.filter { it.first >= today }.map { ((it.first - today) / 300_000L).toInt().coerceIn(0, 287) to it.second }
+    val all = (pts + live).sortedBy { it.first }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row {
+            Text("Aujourd’hui", style = MaterialTheme.typography.labelLarge, color = Bv.Muted, modifier = Modifier.weight(1f))
+            if (all.isNotEmpty()) Text("min ${all.minOf { it.second }} · max ${all.maxOf { it.second }} · ${pts.size} mesures auto",
+                style = MaterialTheme.typography.labelMedium, color = Bv.Muted)
+        }
+        androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(120.dp).clip(RoundedCornerShape(12.dp)).background(Bv.Bg).padding(8.dp)) {
+            val lo = ((all.minOfOrNull { it.second } ?: 60) - 5).toFloat(); val hi = ((all.maxOfOrNull { it.second } ?: 100) + 5).toFloat()
+            fun x(k: Int) = k / 287f * size.width
+            fun y(b: Int) = size.height - (b - lo) / (hi - lo) * size.height
+            for (h in listOf(6, 12, 18)) drawLine(Bv.Muted.copy(alpha = .25f), androidx.compose.ui.geometry.Offset(x(h * 12), 0f), androidx.compose.ui.geometry.Offset(x(h * 12), size.height))
+            val nowK = ((System.currentTimeMillis() - today) / 300_000L).toInt()
+            drawLine(Bv.Teal.copy(alpha = .5f), androidx.compose.ui.geometry.Offset(x(nowK), 0f), androidx.compose.ui.geometry.Offset(x(nowK), size.height))
+            // Relier seulement les mesures proches (moins d'une heure d'écart)
+            for (i in 1 until all.size) {
+                val a = all[i - 1]; val b = all[i]
+                if (b.first - a.first <= 12) drawLine(Bv.RedText, androidx.compose.ui.geometry.Offset(x(a.first), y(a.second)), androidx.compose.ui.geometry.Offset(x(b.first), y(b.second)), strokeWidth = 3f)
+            }
+            all.forEach { drawCircle(Bv.RedText, 3.5f, androidx.compose.ui.geometry.Offset(x(it.first), y(it.second))) }
+        }
+        Row {
+            for (l in listOf("0 h", "6 h", "12 h", "18 h", "24 h")) Text(l, style = MaterialTheme.typography.labelSmall, color = Bv.Muted, modifier = Modifier.weight(1f),
+                textAlign = when (l) { "0 h" -> TextAlign.Start; "24 h" -> TextAlign.End; else -> TextAlign.Center })
+        }
+    }
+}
+
+// ---------------------------------------------------------------- sommeil
+
+private val SLEEP_COLORS = mapOf(0 to Color(0xFFF2B84B), 1 to Color(0xFF6EA8FE), 2 to Color(0xFF3B5BDB), 3 to Color(0xFFB57EDC))
+private val SLEEP_NAMES = mapOf(2 to "Profond", 1 to "Léger", 3 to "Paradoxal", 0 to "Éveillé")
+private fun hm(min: Int) = "${min / 60}${NNBSP}h${NNBSP}%02d".format(min % 60)
+
+@Composable
+fun SleepCard() {
+    val n = Watch.sleep
+    BvCard {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            IconBadge(BvIcons.Clock)
+            Column(Modifier.weight(1f)) {
+                Text(if (n == null) "—" else hm(n.asleep), fontSize = 28.sp, fontWeight = FontWeight.SemiBold, color = Bv.Text)
+                val f = java.time.format.DateTimeFormatter.ofPattern("HH:mm")
+                Text(if (n == null) "Pas encore de nuit lue sur la montre" else "Sommeil · ${n.start!!.format(f)} → ${n.end!!.format(f)}",
+                    style = MaterialTheme.typography.bodySmall, color = Bv.Muted)
+            }
+            if (Watch.ready) androidx.compose.material3.TextButton(onClick = { Watch.requestSleep() }) { Text("Relire", color = Bv.Teal) }
+        }
+        if (n != null) {
+            // Hypnogramme : une bande par phase, hauteur selon la profondeur
+            androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(70.dp).clip(RoundedCornerShape(10.dp)).background(Bv.Bg).padding(6.dp)) {
+                val t0 = n.start!!; val total = java.time.Duration.between(t0, n.end!!).toMinutes().coerceAtLeast(1).toFloat()
+                val level = mapOf(0 to 0f, 3 to 1f, 1 to 2f, 2 to 3f)
+                for (s in n.segs) {
+                    val x0 = java.time.Duration.between(t0, s.start).toMinutes() / total * size.width
+                    val w = (s.minutes / total * size.width).coerceAtLeast(1f)
+                    val top = level[s.state]!! / 4f * size.height
+                    drawRect(SLEEP_COLORS[s.state]!!, androidx.compose.ui.geometry.Offset(x0, top), androidx.compose.ui.geometry.Size(w, size.height / 4f))
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (st in listOf(2, 1, 3, 0)) {
+                    Column(Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Box(Modifier.size(8.dp).clip(CircleShape).background(SLEEP_COLORS[st]!!))
+                            Text(SLEEP_NAMES[st]!!, style = MaterialTheme.typography.labelSmall, color = Bv.Muted, maxLines = 1)
+                        }
+                        Text(hm(n.total(st)), style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+            }
+        }
+    }
+}

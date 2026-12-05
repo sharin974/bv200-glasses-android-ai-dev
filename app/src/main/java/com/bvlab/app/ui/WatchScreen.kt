@@ -54,6 +54,8 @@ fun WatchScreen(onBack: () -> Unit) {
                 StatusCard()
                 HeartCard()
                 StepsCard()
+                SectionLabel("Sommeil")
+                SleepCard()
                 SectionLabel("Notifications")
                 NotifyCard { page = "apps" }
                 SectionLabel("Cadran")
@@ -133,10 +135,16 @@ private fun HeartCard() {
                 Text(if (Watch.hrAt == 0L) "Pas encore de mesure" else "il y a ${ago(Watch.hrAt)}", style = MaterialTheme.typography.bodySmall, color = Bv.Muted)
             }
         }
-        if (Watch.history.size >= 2) HrChart()
+        DayHrChart()
         PrimaryButton(if (Watch.measuring) "Mesure en cours…" else "Mesurer maintenant", { Watch.measureOnce() }, Modifier.fillMaxWidth(),
             icon = BvIcons.Heart, enabled = Watch.ready && !Watch.measuring)
         Text("Portez la montre bien serrée au poignet pendant la mesure.", style = MaterialTheme.typography.labelMedium, color = Bv.Muted)
+        val ctx = LocalContext.current
+        var push by remember { androidx.compose.runtime.mutableStateOf(Settings.watchPushHr(ctx)) }
+        SwitchRow("Afficher les mesures auto sur la montre", push, { push = it; Settings.setWatchPushHr(ctx, it) }, BvIcons.Watch,
+            "Essai : renvoie chaque mesure « FC à la journée » à la montre pour mettre à jour le cadran")
+        SecondaryButton("Envoyer ${Watch.hr ?: "—"}${NNBSP}bpm à la montre maintenant", { Watch.hr?.let { Watch.pushHr(it) } }, Modifier.fillMaxWidth(),
+            icon = BvIcons.Upload, enabled = Watch.ready && Watch.hr != null)
     }
 }
 
@@ -220,7 +228,7 @@ private fun HealthCard() {
     RowsCard({
         SwitchRow("Envoyer à Santé Connect", on, { v ->
             if (v) launcher.launch(com.bvlab.app.HealthSync.permissions) else { on = false; Settings.setHealthSync(ctx, false) }
-        }, BvIcons.Heart, if (available) "Pas et FC de la montre (mesures toutes les 5${NBSP}min comprises) → Google Fit et applis santé"
+        }, BvIcons.Heart, if (available) "Pas, sommeil et FC de la montre (mesures toutes les 5${NBSP}min comprises) → Google Fit et applis santé"
             else "Santé Connect indisponible sur ce téléphone", enabled = available)
     })
 }
