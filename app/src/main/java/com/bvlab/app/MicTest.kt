@@ -43,7 +43,15 @@ object MicTest {
                 } else {
                     @Suppress("DEPRECATION") am.startBluetoothSco(); am.mode = AudioManager.MODE_IN_COMMUNICATION
                 }
-                Thread.sleep(1_500)   // ouverture de la liaison voix (SCO)
+                // Ouverture de la liaison voix (SCO) : on attend qu'elle soit vraiment active (max 5 s) + 0,5 s de marge
+                val t0 = System.currentTimeMillis()
+                while (System.currentTimeMillis() - t0 < 5_000) {
+                    val on = if (Build.VERSION.SDK_INT >= 31) am.communicationDevice?.id == btDevice?.id else @Suppress("DEPRECATION") am.isBluetoothScoOn
+                    if (on) break
+                    Thread.sleep(100)
+                }
+                Log.d("Diagnostic micro : liaison Bluetooth voix prête en ${System.currentTimeMillis() - t0} ms")
+                Thread.sleep(500)
             }
             val min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
             val src = if (bluetooth) MediaRecorder.AudioSource.VOICE_COMMUNICATION else MediaRecorder.AudioSource.MIC
