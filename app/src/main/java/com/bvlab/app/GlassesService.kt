@@ -36,8 +36,14 @@ class GlassesService : Service() {
             setShowBadge(false)
         })
         val n = build()
-        if (Build.VERSION.SDK_INT >= 29) startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
-        else startForeground(ID, n)
+        // Type « micro » en plus si autorisé : la reconnaissance vocale de l'assistant marche appli fermée
+        val mic = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        try {
+            startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or (if (mic) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0))
+        } catch (e: Exception) {
+            Log.d("Service : type micro refusé ($e)")
+            startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+        }
         running = true
         Log.d("Service arrière-plan démarré")
         main.post(refresh)

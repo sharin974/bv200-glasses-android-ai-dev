@@ -15,6 +15,7 @@ object Glasses {
         if (::app.isInitialized) return
         app = c.applicationContext
         GlassesBle.init(app)
+        Assistant.init(app)
         GlassesBle.listeners.add(::onFrame)
         GlassesBle.onReady = ::onConnected
     }
@@ -71,6 +72,7 @@ object Glasses {
     /** Flux voix (cmd 0x59) en cours : trames regroupées, contenu brut gardé pour analyse. */
     private val voice = java.io.ByteArrayOutputStream()
     private var voiceFrames = 0
+    private val voicePackets = mutableListOf<ByteArray>()
 
     private fun onFrame(f: Frame) {
         if (f.cmd == Proto.CMD_VOICE) {
@@ -78,6 +80,7 @@ object Glasses {
             voiceFrames++
             // Chaque trame préfixée par sa longueur (u16 LE) pour pouvoir redécouper le fichier.
             voice.write(f.payload.size and 0xFF); voice.write(f.payload.size shr 8); voice.write(f.payload)
+            voicePackets.add(f.payload)
             return
         }
         if (f.cmd == Proto.CMD_IMAGE) { onImageChunk(f.payload); return }
@@ -92,6 +95,7 @@ object Glasses {
         val p = f.payload
         when (Proto.u8(p, 0)) {
             2 -> fetchAiPhoto()
+            3 -> { voice.reset(); voiceFrames = 0; voicePackets.clear(); Assistant.onVoiceStart() }
             10 -> saveVoice()
             1 -> {
                 if (p.size >= 7) {
@@ -110,6 +114,7 @@ object Glasses {
 
     /** Enregistre le flux voix brut dans files/voix/ (récupérable : adb shell run-as com.bvlab.app …). */
     private fun saveVoice() {
+        Assistant.onVoiceEnd(voicePackets.toList()); voicePackets.clear()
         if (voiceFrames == 0) return
         val bytes = voice.toByteArray(); val n = voiceFrames
         voice.reset(); voiceFrames = 0
@@ -165,6 +170,7 @@ object Glasses {
         val bmp = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
         Log.d("✅ Photo IA : $total morceaux, ${bytes.size} octets en %.1f s, image ${bmp?.let { "${it.width}×${it.height}" } ?: "ILLISIBLE"}".format(s))
         AppState.aiPhoto = bmp
+        if (bmp != null) Assistant.onPhoto(bytes)
         val name = MediaSync.saveImage(app, bytes, "IA_${java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(java.util.Date())}.jpg")
         AppState.aiPhotoStatus = "${bmp?.let { "${it.width}×${it.height}" } ?: "illisible"} · ${bytes.size / 1024} Ko${name?.let { " → Galerie" } ?: ""}"
     }
@@ -197,6 +203,21 @@ object Glasses {
     fun cmd(payload: ByteArray) = GlassesBle.send(Proto.CMD_GLASSES, payload)
 
     fun takePhoto() = cmd(Proto.PHOTO)
+
+    /**
+     * Lance l'assistant vocal du téléphone (Google Assistant), comme le bouton d'un casque Bluetooth.
+     * Depuis l'arrière-plan, Android ne l'autorise que si « Afficher par-dessus les autres applis » est accordé.
+     */
+    fun launchPhoneAssistant() {
+        val flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK
+        for (action in listOf(android.content.Intent.ACTION_VOICE_COMMAND, "android.intent.action.VOICE_ASSIST", android.content.Intent.ACTION_ASSIST)) {
+            try {
+                app.startActivity(android.content.Intent(action).addFlags(flags))
+                Log.d("Assistant du téléphone lancé ($action)")
+                return
+            } catch (e: Exception) { Log.d("Assistant : $action indisponible (${e.javaClass.simpleName})") }
+        }
+    }
 
     /** Démarre une vidéo. Pas de trame de départ : l'état « REC » est local, fini par la notif médias (vidéos +1). */
     fun startVideo() {

@@ -25,7 +25,12 @@
     <!-- Arrière-plan : service de premier plan « appareil connecté » + exemption batterie -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <!-- Assistant IA : reconnaissance vocale (sur l'audio des lunettes) -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- Lancer l'assistant vocal depuis l'arrière-plan (bouton du haut des lunettes) -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="true" />
 
@@ -47,7 +52,7 @@
         <service
             android:name=".GlassesService"
             android:exported="false"
-            android:foregroundServiceType="connectedDevice" />
+            android:foregroundServiceType="connectedDevice|microphone" />
         <!-- Tuile des réglages rapides : couper / rallumer l'audio des lunettes -->
         <service
             android:name=".AudioTileService"

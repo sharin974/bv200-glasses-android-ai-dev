@@ -98,7 +98,7 @@ fun HomeScreen(go: (Screen) -> Unit) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("Assistant IA", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold))
-                            Tag("Bêta")
+                            if (com.bvlab.app.Settings.aiProvider(androidx.compose.ui.platform.LocalContext.current) == "local") Tag("Bêta")
                         }
                         Text("Bouton du haut$NNBSP: poser une question", style = MaterialTheme.typography.bodySmall, color = Bv.Muted)
                     }
