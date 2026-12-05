@@ -113,11 +113,11 @@ Montre → téléphone : `67 op` (0/6/7 lecture-pause, 1 préc., 2 suiv., 3 racc
 | Réveils (récent) | `B9 [05 00 rec8]`, effacer `B9 [05 02 id]` | `B9 [15 04]` → `B9 [15 04 n rec8…]` | `15 04 00` (aucun) |
 | Réveils (ancien) | `11 [rec8]` | `21` → `rec8 × n` | pas de réponse |
 | Écrans de la montre | — | `25 [FF]` → liste (6 tension, 7 SpO2, 8 météo) | pas de réponse |
-| SpO2 | `6B [00]` / `6B [FF]` | `6B [%]` | à tester |
-| Tension | `69 [00 00 00]` / `69 [FF FF FF]` | `69 [x, sys, dia]` | à tester |
-| Stress | `B9 [01 00 00]` / `B9 [01 00 FF]` | `B9 [11 00 v]` | à tester |
+| SpO2 | `6B [00]` / `6B [FF]` | `6B [%]` | **98 %** en 48 s ✓ |
+| Tension | `69 [00 00 00]` / `69 [FF FF FF]` | `69 [x, sys, dia]` | absente de la R60 |
+| Stress | `B9 [01 00 00]` / `B9 [01 00 FF]` | `B9 [11 00 v]` | absent de la R60 |
 | Météo | `B5 [00 code temp pm25(LE) lever(h m) coucher(h m) ville UTF-8 ≤ 25]` + `42 [7 × (code, min, max)]` | la montre demande `64` | à tester |
-| Trouver la montre | `61` | — | à tester |
+| Trouver la montre | `61` | — | ✓ (bip) |
 | Trouver le téléphone | réponse `62 01` (sonne) / `62 FF` (arrêt) | montre → `62` / `62 [≠0]` | sonnerie OK |
 
 Réveil `rec8` : id | actif | type (0 une fois, 1 chaque jour, 2 jours choisis) | h | min | date u16 BE

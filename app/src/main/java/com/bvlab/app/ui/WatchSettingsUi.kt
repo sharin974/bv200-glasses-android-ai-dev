@@ -63,13 +63,12 @@ fun HealthMeasureCard() {
     val m = WatchMore.measuring
     val busy = m != null || !Watch.ready
     BvCard {
-        Text("Autres mesures", style = MaterialTheme.typography.titleMedium)
+        Text("Oxygène dans le sang", style = MaterialTheme.typography.titleMedium)
         Text("Lancées sur la montre ; restez immobile, montre bien serrée (jusqu’à 1${NBSP}min). Valeurs indicatives, pas médicales.",
             style = MaterialTheme.typography.bodySmall, color = Bv.Muted)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             MeasureTile("Oxygène", WatchMore.spo2?.let { "$it$NNBSP%" }, m == "spo2", Modifier.weight(1f), !busy) { WatchMore.measureSpo2() }
-            MeasureTile("Tension", WatchMore.bp?.let { "${it.first}/${it.second}" }, m == "bp", Modifier.weight(1f), !busy) { WatchMore.measureBp() }
-            MeasureTile("Stress", WatchMore.stress?.let { "$it" }, m == "stress", Modifier.weight(1f), !busy) { WatchMore.measureStress() }
+            // Tension et stress : absents de la R60 (mesures gardées dans WatchMore pour d'autres montres MoYoung)
         }
     }
 }
