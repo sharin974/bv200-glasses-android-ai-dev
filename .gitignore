@@ -11,3 +11,11 @@
 *.apk
 *.aab
 .vscode/
+
+# Signature release (ne jamais versionner)
+keystore.properties
+*.jks
+*.keystore
+
+# APK officiel et décompilation (référence locale, ne jamais publier)
+/_ref/
