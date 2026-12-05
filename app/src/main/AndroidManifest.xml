@@ -31,11 +31,14 @@
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- Lancer l'assistant vocal depuis l'arrière-plan (bouton du haut des lunettes) -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- Santé Connect : écrire la fréquence cardiaque de la montre -->
+    <uses-permission android:name="android.permission.health.WRITE_HEART_RATE" />
 
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="true" />
 
     <!-- Applis assistant que le bouton du haut peut lancer (Google, Home Assistant, Claude, ChatGPT…) -->
     <queries>
+        <package android:name="com.google.android.apps.healthdata" />
         <intent><action android:name="com.samsung.android.intent.action.AI_ASSIST" /></intent>
         <intent><action android:name="android.intent.action.VOICE_ASSIST" /></intent>
         <intent><action android:name="android.intent.action.ASSIST" /></intent>
@@ -58,7 +61,23 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Santé Connect (Android 13 et moins) : explication des autorisations -->
+            <intent-filter>
+                <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
+            </intent-filter>
         </activity>
+        <!-- Santé Connect : page « pourquoi ces autorisations » (Android 14+ et anciennes versions) -->
+        <activity-alias
+            android:name="ViewPermissionUsageActivity"
+            android:exported="true"
+            android:targetActivity=".MainActivity"
+            android:permission="android.permission.START_VIEW_PERMISSION_USAGE">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
+                <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
+            </intent-filter>
+        </activity-alias>
+
         <activity
             android:name=".AssistLauncherActivity"
             android:exported="false"

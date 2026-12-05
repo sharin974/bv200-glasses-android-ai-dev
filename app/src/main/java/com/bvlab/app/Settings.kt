@@ -26,6 +26,10 @@ object Settings {
     fun watchForceMinutes(c: Context) = prefs(c).getInt("watchForce", 0)
     fun setWatchForceMinutes(c: Context, v: Int) = prefs(c).edit().putInt("watchForce", v).apply()
 
+    /** Envoyer la FC de la montre à Santé Connect (Google Fit…). */
+    fun healthSync(c: Context) = prefs(c).getBoolean("healthSync", false)
+    fun setHealthSync(c: Context, v: Boolean) = prefs(c).edit().putBoolean("healthSync", v).apply()
+
     /** Télécharger automatiquement les nouveaux médias (après la notification « nouveau média »). */
     fun autoSync(c: Context) = prefs(c).getBoolean("autoSync", true)
     fun setAutoSync(c: Context, v: Boolean) = prefs(c).edit().putBoolean("autoSync", v).apply()
