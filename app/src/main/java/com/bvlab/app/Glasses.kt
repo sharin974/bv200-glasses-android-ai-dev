@@ -82,7 +82,7 @@ object Glasses {
         if (f.cmd == Proto.CMD_IMAGE) { onImageChunk(f.payload); return }
         Log.d("← " + Proto.describe(f))
         if (f.cmd == Proto.CMD_BATTERY && f.payload.size >= 2) { AppState.battery = Proto.u8(f.payload, 0); onCharging(Proto.u8(f.payload, 1) == 1) }
-        if (f.cmd == Proto.CMD_CLASSIC_BT && f.payload.size >= 3) { AppState.classicBtOn = Proto.u8(f.payload, 1) == 1; AppState.classicBtConnected = Proto.u8(f.payload, 2) == 1 }
+        if (f.cmd == Proto.CMD_CLASSIC_BT && f.payload.size >= 3) { AppState.classicBtOn = Proto.u8(f.payload, 1) == 1; AppState.classicBtConnected = Proto.u8(f.payload, 2) == 1; AudioTileService.update(app) }
         if (f.cmd == Proto.CMD_WEAR && f.payload.size >= 2) AppState.wearDetection = Proto.u8(f.payload, 1) == 1
         if (f.cmd != Proto.CMD_NOTIFY || f.payload.isEmpty()) return
         val p = f.payload

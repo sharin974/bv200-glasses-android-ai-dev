@@ -63,7 +63,11 @@ l'usage perso de l'utilisateur : en faire un mode / des options, pas le cœur du
 - Notif `73 01` = médias **pas encore transférés** (remis à 0 après synchro) ; ~1 min après la fin d'une
   synchro les lunettes envoient `73 09 FF 02` puis `73 01` à 0 → ne déclencher le transfert auto que si > 0.
 - `media.config` vide : les lunettes ferment la connexion (« unexpected end of stream ») = 0 fichier.
-- Pas de trame « lunettes portées / retirées » observée en les mettant / retirant. Détection de port gérée
+- Port des lunettes : **rien en BLE**, mais en Bluetooth classique (AVRCP) les lunettes envoient `KEYCODE_MEDIA_PLAY`
+  quand on les met et `KEYCODE_MEDIA_PAUSE` quand on les retire (comme des écouteurs ; test 2026-12-05, quelques
+  PLAY parasites < 1 s après un PAUSE). Inutilisable pour couper / rallumer l'audio : le signal passe par la liaison
+  audio elle-même, et le double tape envoie aussi PLAY. → tuile réglages rapides `AudioTileService` + bouton de la
+  notification + option « couper en charge » (validés). Détection de port gérée
   par le firmware seul : cmd `0x46` lire `01 00` → `01 <1=activée>`, écrire `02 01` / `02 00` (activée par
   défaut sur le BV200). Pas de commande d'extinction trouvée ; redémarrage `0x41 02 01 0E`, **retour usine
   `02 01 0A` (ne pas exposer)**.

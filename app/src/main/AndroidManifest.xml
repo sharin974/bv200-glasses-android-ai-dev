@@ -47,5 +47,16 @@
             android:name=".GlassesService"
             android:exported="false"
             android:foregroundServiceType="connectedDevice" />
+        <!-- Tuile des réglages rapides : couper / rallumer l'audio des lunettes -->
+        <service
+            android:name=".AudioTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_audio"
+            android:label="Audio lunettes"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>
