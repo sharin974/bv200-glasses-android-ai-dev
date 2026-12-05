@@ -7,18 +7,26 @@ décompilant l'APK officiel ; il n'est **pas encore validé** sur les vraies lun
 Utilisateur : francophone, basé à La Réunion. Réponds en français.
 
 ## Objectif final
-Une vraie appli « lunettes » pour la **pêche** (filmer les combats à la canne) :
+Une **appli générique de gestion des lunettes BV200**, utilisable par tout possesseur (dépôt public,
+APK publiés dans les Releases GitHub avec avertissement « à vos risques et périls »). La pêche est
+l'usage perso de l'utilisateur : en faire un mode / des options, pas le cœur du design.
 - photos/vidéos envoyées automatiquement dans la Galerie (sans ouvrir l'appli) ;
 - live feed caméra (dans l'appli + relais RTSP vers OBS via `adb forward` ou réseau local) ;
-- choix du mode vidéo : privilégier un 720p propre et large plutôt qu'un 1200p recadré ;
+- choix du mode vidéo (ex. préférer un 720p propre et large à un 1200p recadré) ;
 - choix de l'IA déclenchée par le bouton assistant (Claude / ChatGPT / Gemini via API avec photo,
   ou Google Assistant) ; réponse lue dans les haut-parleurs des lunettes ;
 - page aide-mémoire des boutons/gestes, personnalisable ;
-- mode pêche : gros bouton REC (écran verrouillé/notification), bips, durée longue,
-  transfert auto au retour/en charge, stabilisation après transfert (FFmpeg vidstab),
-  GPS du téléphone attaché aux prises ;
-- plus tard : relais live via le NUC de l'utilisateur (clé Wi-Fi USB + bleak + MediaMTX)
+- options « usage long » (perso pêche) : gros bouton REC (écran verrouillé/notification), bips,
+  durée longue, transfert auto au retour/en charge, stabilisation (FFmpeg vidstab), GPS sur les prises ;
+- plus tard (perso) : relais live via le NUC de l'utilisateur (clé Wi-Fi USB + bleak + MediaMTX)
   avec un bouton dans son panel admin d'overlays vMix.
+
+## Publication
+- Signature release : clé `C:/Users/shari/.android/bvlab-release.jks`, identifiants dans
+  `keystore.properties` (racine, **non versionné**). Ne jamais committer ni l'un ni l'autre.
+- `./gradlew assembleRelease` → `app/build/outputs/apk/release/app-release.apk` → `gh release create`
+  (pré-release tant que c'est une version de test). Incrémenter `versionCode` à chaque release.
+- APK officiel / décompilation : dossier `_ref/` (non versionné, ne jamais publier).
 
 ## Résultats des tests réels (2026-12-05, Pixel 8 Pro)
 - BLE OK (MTU 517). Photo/vidéo depuis l'appli OK.

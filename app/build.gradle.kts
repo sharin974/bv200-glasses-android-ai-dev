@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -13,12 +15,28 @@ android {
         minSdk = 29          // WifiNetworkSpecifier (connexion au hotspot des lunettes)
         targetSdk = 35
         versionCode = 1
-        versionName = "0.1-test"
+        versionName = "0.1.0-test"
+    }
+
+    // Signature des APK publiés : clé hors dépôt, décrite dans keystore.properties (non versionné).
+    // Sans ce fichier, la build release n'est simplement pas signée (compilez en debug).
+    val ksFile = rootProject.file("keystore.properties")
+    if (ksFile.exists()) {
+        val ks = Properties().apply { ksFile.inputStream().use { load(it) } }
+        signingConfigs {
+            create("release") {
+                storeFile = file(ks.getProperty("storeFile"))
+                storePassword = ks.getProperty("storePassword")
+                keyAlias = ks.getProperty("keyAlias")
+                keyPassword = ks.getProperty("keyPassword")
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
+            signingConfigs.findByName("release")?.let { signingConfig = it }
         }
     }
     compileOptions {

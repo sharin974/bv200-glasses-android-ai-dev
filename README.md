@@ -1,23 +1,45 @@
-# BV Lab — appli de test pour lunettes Blackview BV200 (plateforme HeyCyan)
+# BV Lab — appli Android libre pour les lunettes Blackview BV200 (plateforme HeyCyan)
 
 > 🤖 **Projet développé avec l'IA.** Le code, la documentation et l'analyse du protocole ont été
 > écrits en grande partie par une IA (**Claude**, d'Anthropic, via Claude Code), sous la
 > direction et avec les tests d'un humain. Relisez le code avant de l'utiliser : il peut contenir
-> des erreurs : il compile, mais n'a **pas encore été testé sur de vraies lunettes**.
+> des erreurs.
 
-Appli Android de **test** pour valider le protocole des lunettes sans passer par HeyCyan :
-connexion Bluetooth, commandes (photo, vidéo), synchro directe vers la Galerie, live feed RTSP
-relayé par le téléphone (lecteur intégré + OBS via ADB ou réseau local).
+Appli Android **open source** pour gérer les lunettes connectées Blackview BV200 sans l'appli
+officielle HeyCyan : connexion Bluetooth, photo / vidéo, transfert direct vers la Galerie, live
+caméra (dans l'appli ou vers OBS), boutons et assistant vocal.
+
+**État actuel : version de test.** Testée sur de vraies lunettes (Pixel 8 Pro, Android 16) :
+connexion, commandes, synchro Galerie et live fonctionnent. L'interface est encore une interface
+de test (boutons bruts + journal) ; une vraie interface est prévue.
 
 > Le protocole a été retrouvé en analysant l'APK officiel (`com.glasssutdio.wear`), dans un but
 > d'interopérabilité. Aucun code de l'appli officielle n'est inclus dans ce dépôt.
-> Rien n'est encore validé sur de vraies lunettes : le journal de l'appli sert à ça.
 
-**Objectif à terme** : une appli « lunettes » pour la pêche (filmer les combats à la canne) —
-transfert automatique vers la Galerie, live vers OBS, choix du mode vidéo, assistant IA, etc.
+**Objectif** : une appli complète de gestion des lunettes — transfert automatique des médias,
+live, choix du mode vidéo, choix de l'IA du bouton assistant (Claude / ChatGPT / Gemini / Google
+Assistant), aide-mémoire des boutons personnalisable… Chacun peut la compiler ou l'adapter à son
+usage (l'auteur, par exemple, s'en sert pour filmer ses parties de pêche).
 
 > ⚠️ Projet personnel **non officiel**, sans lien avec Blackview ni HeyCyan. Les noms de marques
-> appartiennent à leurs propriétaires. Utilisation à vos risques.
+> appartiennent à leurs propriétaires.
+
+## Télécharger l'APK
+
+Les APK prêts à installer sont publiés dans les
+[**Releases**](https://github.com/sharin974/bv200-glasses-android-ai-dev/releases).
+
+> ⚠️ **À vos risques et périls.** Logiciel expérimental, fourni « tel quel », **sans aucune
+> garantie** (voir [LICENSE](LICENSE), GPL-3.0, articles 15 et 16). Il pilote du matériel (caméra,
+> Wi-Fi, batterie) par un protocole non officiel : l'auteur ne peut être tenu responsable d'un
+> dysfonctionnement, d'une perte de données, d'une surchauffe ou de tout dommage aux lunettes ou
+> au téléphone. Le live et le Wi-Fi chauffent et vident vite la batterie des lunettes
+> (~5 %/min mesurés) : arrêtez-les après usage. N'installez que des APK venant de la page Releases
+> de ce dépôt.
+
+Installation : télécharger `app-release.apk` sur le téléphone, l'ouvrir et autoriser
+« l'installation d'applis inconnues » pour le navigateur ou le gestionnaire de fichiers.
+Android 10 minimum.
 
 ## Compiler
 
@@ -32,7 +54,9 @@ avec `sdk.dir=C:/Users/<vous>/AppData/Local/Android/Sdk` si `ANDROID_HOME` n'est
 ./gradlew installDebug    # installe sur le téléphone branché (Windows : gradlew.bat …)
 ```
 
-Les APK compilés ne sont pas versionnés (voir `.gitignore`).
+Les APK compilés ne sont pas versionnés (voir `.gitignore`). La build `release` n'est signée que si
+un fichier `keystore.properties` (non versionné) décrit une clé de signature ; sinon utilisez la
+build debug.
 
 ## Utilisation
 
