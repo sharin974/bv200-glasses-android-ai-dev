@@ -49,19 +49,30 @@ object Watch {
     val found = mutableStateListOf<FoundDevice>()
     /** FC des dernières heures (heure, bpm), pour le petit graphique. */
     val history = mutableStateListOf<Pair<Long, Int>>()
+    var steps by mutableStateOf<Int?>(null)           // pas du jour
+    var distance by mutableStateOf<Int?>(null)        // m
+    var calories by mutableStateOf<Int?>(null)        // kcal
+    var firmware by mutableStateOf<String?>(null)
+    /** Cadran personnalisable tel que lu sur la montre (0x39), null tant qu'inconnu. */
+    var face by mutableStateOf<FaceLayout?>(null)
+    var faceProgress by mutableStateOf<String?>(null) // état de l'envoi du fond d'écran
 
     // ---------------------------------------------------------------- GATT
     private fun u(short: String): UUID = UUID.fromString("0000$short-0000-1000-8000-00805f9b34fb")
     private val SVC = u("feea"); private val WRITE = u("fee2"); private val NOTIFY = u("fee3")
     private val HR_SVC = u("180d"); private val HR_CHAR = u("2a37")
     private val BAT_SVC = u("180f"); private val BAT_CHAR = u("2a19")
-    private val DIS_SVC = u("180a"); private val MANUF = u("2a29")
+    private val DIS_SVC = u("180a"); private val MANUF = u("2a29"); private val FW = u("2a28")
+    private val STEPS = u("fee1"); private val FILE = u("fee6")
     private val CCCD = u("2902")
 
     private lateinit var ctx: Context
     private val main = Handler(Looper.getMainLooper())
     private var gatt: BluetoothGatt? = null
     private var writeChar: BluetoothGattCharacteristic? = null
+    private var fileChar: BluetoothGattCharacteristic? = null
+    private var msgMaxBytes = 230                      // longueur max d'un message (0xBB 0B), moins la marge
+    private var msgTypes: Set<Int>? = null             // types de messages connus de la montre (0xB9 14)
     private var v1 = true            // protocole V1 (morceaux de 20 octets, b2 = 0x10) tant qu'on ne sait pas
     private var chunk = 20
     private var userDisconnect = false
@@ -140,7 +151,7 @@ object Watch {
     private fun close() {
         stopForcedMeasure()
         gatt?.let { try { it.disconnect(); it.close() } catch (_: Exception) {} }
-        gatt = null; writeChar = null; ready = false
+        gatt = null; writeChar = null; fileChar = null; ready = false; abortFaceTransfer(false)
         queue.clear(); busy = false; rx = null
     }
 
@@ -166,10 +177,13 @@ object Watch {
                 state = "Montre non reconnue"; return@ui
             }
             writeChar = svc.getCharacteristic(WRITE)
+            fileChar = svc.getCharacteristic(FILE)
             svc.getCharacteristic(NOTIFY)?.let { notifyOn(g, it) }
+            svc.getCharacteristic(STEPS)?.let { notifyOn(g, it); read(g, it) }
             g.getService(HR_SVC)?.getCharacteristic(HR_CHAR)?.let { notifyOn(g, it) }
             g.getService(BAT_SVC)?.getCharacteristic(BAT_CHAR)?.let { notifyOn(g, it); read(g, it) }
             g.getService(DIS_SVC)?.getCharacteristic(MANUF)?.let { read(g, it) }
+            g.getService(DIS_SVC)?.getCharacteristic(FW)?.let { read(g, it) }
             enqueue { busy = false; onConnected(g) }
         }
 
@@ -197,6 +211,8 @@ object Watch {
         when (c.uuid) {
             BAT_CHAR -> if (v.isNotEmpty()) battery = v[0].toInt() and 0xFF
             MANUF -> { val s = String(v).trim(); Log.d("⌚ Fabricant : $s"); detectProtocol(s) }
+            FW -> { firmware = String(v).trim(); Log.d("⌚ Firmware : $firmware (code $fwCode)") }
+            STEPS -> onSteps(v, "lecture")
         }
         busy = false; next()
     }
@@ -217,6 +233,11 @@ object Watch {
         main.postDelayed({
             syncTime()
             send(0x2F)                                    // réglage FC à la journée
+            send(0x33, byteArrayOf(0))                    // pas du jour
+            send(0xBB, byteArrayOf(0x0B))                 // longueur max des messages
+            send(0xB9, byteArrayOf(0x14, 0))              // types de messages connus
+            if (Settings.notifyApps(ctx).isNotEmpty()) send(0x1C, byteArrayOf(1))   // « autres applis » activé sur la montre
+            send(0x39)                                    // cadran personnalisable
             startForcedMeasureIfEnabled()
             main.removeCallbacks(historyTick); main.postDelayed(historyTick, 2_000)
         }, 800)
@@ -232,6 +253,7 @@ object Watch {
                 if (!rr) onHr(v[1].toInt() and 0xFF, "direct")
             }
             BAT_CHAR -> if (v.isNotEmpty()) battery = v[0].toInt() and 0xFF
+            STEPS -> onSteps(v, "direct")
             NOTIFY -> assemble(v)
         }
     }
@@ -261,7 +283,188 @@ object Watch {
             0x2F -> if (p.isNotEmpty()) dayInterval = (p[0].toInt() and 0xFF) * 5
             0x35 -> onDayHistory(p, offset = 0)
             0xB6 -> if (p.size >= 3 && p[0].toInt() == 2 && p[1].toInt() == 0) onDayHistory(p, offset = 2)
+            0x33 -> if (p.size >= 10 && p[0].toInt() == 0) onSteps(p.copyOfRange(1, p.size), "journée")
+            0xBB -> if (p.size >= 3 && p[0].toInt() == 0x0B) {
+                val n = (p[1].toInt() and 0xFF) or ((p[2].toInt() and 0xFF) shl 8)
+                if (n > 20) msgMaxBytes = n - 10
+                Log.d("⌚ Messages : $n octets max")
+            }
+            0xB9 -> if (p.size >= 3 && p[0].toInt() == 0x14) {
+                msgTypes = (3 until p.size).map { p[it].toInt() and 0xFF }.toSet()
+                Log.d("⌚ Types de messages : ${msgTypes!!.sorted()}")
+            }
+            0x39 -> FaceLayout.parse(p)?.let { face = it; Log.d("⌚ Cadran : $it") }
+            0x6E -> onFaceTransfer(p)
+            0xBA -> if (p.size >= 3 && p[0].toInt() == 1) {
+                facePacket = (p[1].toInt() and 0xFF) or ((p[2].toInt() and 0xFF) shl 8)
+                Log.d("⌚ Fichier : paquets de $facePacket octets")
+            }
         }
+    }
+
+    // ---------------------------------------------------------------- pas (FEE1 : pas u24 | distance u24 | calories u24, petit-boutiste)
+
+    private fun u24(v: ByteArray, o: Int): Int? {
+        if (v.size < o + 3) return null
+        val x = (v[o].toInt() and 0xFF) or ((v[o + 1].toInt() and 0xFF) shl 8) or ((v[o + 2].toInt() and 0xFF) shl 16)
+        return if (x == 0xFFFFFF) 0 else x
+    }
+
+    private var stepsLogged = -1
+    private fun onSteps(v: ByteArray, source: String) {
+        val s = u24(v, 0) ?: return
+        steps = s; distance = u24(v, 3); calories = u24(v, 6)
+        if (s != stepsLogged) { stepsLogged = s; Log.d("⌚ 👣 $s pas, ${distance ?: "?"} m, ${calories ?: "?"} kcal ($source)") }
+        HealthSync.writeSteps(ctx, s)
+    }
+
+    // ---------------------------------------------------------------- cadran personnalisable (0x38 / 0x39 / 0x6E)
+
+    /** Écrit la disposition du cadran (position de l'heure, infos, couleur, MD5 du fond). */
+    fun setFaceLayout(l: FaceLayout) {
+        if (!ready) return
+        send(0x38, l.toBytes())
+        face = l
+        main.postDelayed({ send(0x39) }, 600)
+    }
+
+    private var faceData: ByteArray? = null
+    private var faceLayoutPending: FaceLayout? = null
+    var facePacket = 244
+    private var faceTicks = 0
+
+    /**
+     * Envoie un fond d'écran déjà encodé au format de la montre : disposition avec le MD5 du fond d'abord,
+     * puis 0x6E <taille u32 BE> ; la montre demande chaque morceau (0x6E <index u16 BE>), envoyé brut sur FEE6,
+     * et termine par 0x6E FF FF <CRC> (CRC16 Nordic, départ 0xFEEA).
+     */
+    fun sendFace(l: FaceLayout, data: ByteArray) {
+        if (!ready || fileChar == null) { faceProgress = "Montre non prête"; return }
+        faceLayoutPending = l
+        send(0x38, l.toBytes())
+        faceData = data; facePacket = if (v1) 244 else chunk.coerceAtLeast(20); faceTicks = 0
+        faceProgress = "Envoi… 0 %"
+        Log.d("⌚ Fond d'écran : ${data.size} octets (${l.compressionName}, ${l.width}×${l.height})")
+        val n = data.size
+        send(0x6E, byteArrayOf((n shr 24).toByte(), (n shr 16).toByte(), (n shr 8).toByte(), n.toByte()))
+        main.removeCallbacks(faceWatchdog); main.postDelayed(faceWatchdog, 1_000)
+    }
+
+    private val faceWatchdog = object : Runnable {
+        override fun run() {
+            if (faceData == null) return
+            if (++faceTicks >= 30) { Log.d("⌚ Fond d'écran : la montre ne demande plus rien"); abortFaceTransfer(true, "Délai dépassé"); return }
+            main.postDelayed(this, 1_000)
+        }
+    }
+
+    private fun onFaceTransfer(p: ByteArray) {
+        val data = faceData ?: return
+        if (p.size >= 4 && p[0] == 0xFF.toByte() && p[1] == 0xFF.toByte()) {
+            val got = ((p[2].toInt() and 0xFF) shl 8) or (p[3].toInt() and 0xFF)
+            val want = crcFile(data)
+            val ok = got == want || got == (((want and 0xFF) shl 8) or (want shr 8))
+            Log.d("⌚ Fond d'écran terminé : CRC montre %04X, BV Lab %04X → %s".format(got, want, if (ok) "OK" else "ÉCHEC"))
+            send(0x6E, if (ok) ByteArray(4) else ByteArray(4) { 0xFF.toByte() })
+            faceData = null; main.removeCallbacks(faceWatchdog)
+            if (ok) { faceProgress = "Fond envoyé ✓"; face = faceLayoutPending; main.postDelayed({ send(0x39) }, 800) }
+            else abortFaceTransfer(false, "Erreur de contrôle (CRC)")
+            return
+        }
+        if (p.size < 2) return
+        faceTicks = 0
+        val idx = ((p[0].toInt() and 0xFF) shl 8) or (p[1].toInt() and 0xFF)
+        val start = idx * facePacket
+        if (start >= data.size) return
+        val part = data.copyOfRange(start, minOf(start + facePacket, data.size))
+        writeFile(part)
+        val total = (data.size + facePacket - 1) / facePacket
+        faceProgress = "Envoi… ${(idx + 1) * 100 / total} %"
+    }
+
+    /** Abandon : remet le fond d'origine (MD5 à zéro) pour ne pas laisser un cadran incohérent. */
+    fun abortFaceTransfer(notifyWatch: Boolean, why: String? = null) {
+        if (faceData == null) return
+        faceData = null; main.removeCallbacks(faceWatchdog)
+        if (notifyWatch && ready) {
+            faceLayoutPending?.let { send(0x38, it.copy(md5 = FaceLayout.ZERO_MD5).toBytes()) }
+            send(0x6E, ByteArray(4) { 0xFF.toByte() })
+        }
+        faceProgress = why?.let { "Échec : $it" }
+    }
+
+    private fun crcFile(b: ByteArray): Int {
+        var c = 0xFEEA
+        for (x in b) {
+            var t = (((c and 0xFF) shl 8) or ((c and 0xFF00) shr 8)) xor (x.toInt() and 0xFF)
+            t = t xor ((t and 0xFF) shr 4)
+            t = t xor ((t and 0xFF) shl 12)
+            t = t xor ((t and 0xFF) shl 5)
+            c = t and 0xFFFF
+        }
+        return c
+    }
+
+    private fun writeFile(part: ByteArray) {
+        val g = gatt ?: return; val c = fileChar ?: return
+        val noAck = c.properties and BluetoothGattCharacteristic.PROPERTY_WRITE == 0
+        val type = if (noAck) BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE else BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+        enqueue {
+            waitWriteCb = !noAck
+            val ok = if (Build.VERSION.SDK_INT >= 33) g.writeCharacteristic(c, part, type) == BluetoothGatt.GATT_SUCCESS
+            else { c.writeType = type; c.value = part; g.writeCharacteristic(c) }
+            if (!ok) { Log.d("⌚ Écriture FEE6 refusée"); waitWriteCb = false; busy = false; next() }
+            else if (noAck) main.postDelayed({ busy = false; next() }, 20)
+        }
+    }
+
+    // ---------------------------------------------------------------- notifications vers la montre (cmd 0x41)
+
+    /** Code du firmware : chiffres du 3e champ « - » (ex. « x-y-2.0.3 » → 203) ; décide de la numérotation des types. */
+    val fwCode: Int get() = firmware?.split("-")?.getOrNull(2)?.filter { it.isDigit() }?.toIntOrNull() ?: 0
+
+    /** Notification : `type` = numéro MoYoung (voir WatchNotify.typeFor), texte « Titre:Message ». */
+    fun pushMessage(type0: Int, title: String, body: String) {
+        if (!ready) return
+        var type = type0
+        // Types propres à une appli : seulement si la montre les connaît, sinon « autre appli »
+        if (type !in setOf(0, 1, 45, 0x80)) {
+            val known = msgTypes
+            if ((known != null && type !in known) || fwCode in 1 until 161) type = 0x80
+        }
+        val t = cutUtf8(clean(title), 64)
+        val text = cutUtf8((if (t.isNotEmpty()) "$t:" else "") + clean(body), msgMaxBytes - 3, ellipsis = true)
+        Log.d("⌚ ✉ type $type : $text")
+        send(0x41, byteArrayOf(type.toByte()) + text.toByteArray(Charsets.UTF_8))
+    }
+
+    /** Appel entrant : nom ou numéro (38 octets max). */
+    fun pushCall(caller: String) {
+        if (!ready) return
+        Log.d("⌚ 📞 appel de $caller")
+        send(0x41, byteArrayOf(0) + cutUtf8(clean(caller), 38).toByteArray(Charsets.UTF_8))
+    }
+
+    /** Fin de sonnerie (décroché, raccroché ou manqué). */
+    fun pushCallEnd() { if (ready) send(0x41, byteArrayOf(0xFF.toByte())) }
+
+    /** Sans émojis ni caractères hors du plan de base (la montre ne sait pas les afficher). */
+    private fun clean(s: String): String {
+        val b = StringBuilder()
+        var i = 0
+        while (i < s.length) {
+            val cp = s.codePointAt(i); i += Character.charCount(cp)
+            if (cp > 0xFFFF || cp in 0xFE00..0xFE0F || cp == 0x200D || cp in 0x2600..0x27BF) continue
+            b.append(if (cp == '\n'.code || cp == '\r'.code) ' ' else cp.toChar())
+        }
+        return b.toString().replace(Regex(" {2,}"), " ").trim()
+    }
+
+    private fun cutUtf8(s: String, max: Int, ellipsis: Boolean = false): String {
+        if (s.toByteArray(Charsets.UTF_8).size <= max) return s
+        var n = 0; val b = StringBuilder()
+        for (ch in s) { val l = ch.toString().toByteArray(Charsets.UTF_8).size; if (n + l > max) break; n += l; b.append(ch) }
+        return if (ellipsis) b.toString() + "…" else b.toString()
     }
 
     // ---------------------------------------------------------------- historique « FC à la journée » (créneaux de 5 min)

@@ -45,12 +45,19 @@ import com.bvlab.app.Watch
 fun WatchScreen(onBack: () -> Unit) {
     val ctx = LocalContext.current
     val paired = Watch.name != null && Settings.watch(ctx) != null
+    var page by remember { androidx.compose.runtime.mutableStateOf("main") }
+    if (page == "apps") { NotifyAppsPage { page = "main" }; return }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         ScreenHeader("Montre", onBack = onBack, badge = { Tag("Bêta") })
         Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             if (!paired) PairCard() else {
                 StatusCard()
                 HeartCard()
+                StepsCard()
+                SectionLabel("Notifications")
+                NotifyCard { page = "apps" }
+                SectionLabel("Cadran")
+                FaceCard()
                 SectionLabel("Fréquence cardiaque")
                 DayIntervalCard()
                 ForcedMeasureCard()
@@ -206,14 +213,14 @@ private fun HealthCard() {
     val launcher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.health.connect.client.PermissionController.createRequestPermissionResultContract()
     ) { granted ->
-        val ok = granted.containsAll(com.bvlab.app.HealthSync.permissions)
+        val ok = granted.isNotEmpty()
         on = ok; Settings.setHealthSync(ctx, ok)
         if (ok) com.bvlab.app.Watch.requestDayHistory()
     }
     RowsCard({
         SwitchRow("Envoyer à Santé Connect", on, { v ->
             if (v) launcher.launch(com.bvlab.app.HealthSync.permissions) else { on = false; Settings.setHealthSync(ctx, false) }
-        }, BvIcons.Heart, if (available) "FC de la montre (mesures toutes les 5${NBSP}min comprises) → Google Fit et applis santé"
+        }, BvIcons.Heart, if (available) "Pas et FC de la montre (mesures toutes les 5${NBSP}min comprises) → Google Fit et applis santé"
             else "Santé Connect indisponible sur ce téléphone", enabled = available)
     })
 }

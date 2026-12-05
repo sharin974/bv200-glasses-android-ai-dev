@@ -33,11 +33,17 @@
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- Santé Connect : écrire la fréquence cardiaque de la montre -->
     <uses-permission android:name="android.permission.health.WRITE_HEART_RATE" />
+    <uses-permission android:name="android.permission.health.WRITE_STEPS" />
 
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="true" />
 
     <!-- Applis assistant que le bouton du haut peut lancer (Google, Home Assistant, Claude, ChatGPT…) -->
     <queries>
+        <!-- Liste des applis pour le choix des notifications relayées à la montre -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
         <package android:name="com.google.android.apps.healthdata" />
         <intent><action android:name="com.samsung.android.intent.action.AI_ASSIST" /></intent>
         <intent><action android:name="android.intent.action.VOICE_ASSIST" /></intent>
@@ -91,6 +97,16 @@
             android:name=".GlassesService"
             android:exported="false"
             android:foregroundServiceType="connectedDevice|microphone" />
+        <!-- Relais des notifications vers la montre -->
+        <service
+            android:name=".WatchNotify"
+            android:exported="true"
+            android:label="BV Lab – notifications montre"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
         <!-- Tuile des réglages rapides : couper / rallumer l'audio des lunettes -->
         <service
             android:name=".AudioTileService"

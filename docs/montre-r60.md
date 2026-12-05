@@ -1,7 +1,7 @@
 # Montre Blackview R60 : protocole fréquence cardiaque (kit MoYoung « CRP »)
 
 Retrouvé dans l'appli officielle **iowoFit** (`com.band.iowofit` 1.0.3-6, kit `com.crrepa`).
-**Pas encore validé sur la vraie montre.**
+Validé sur la vraie R60 le 2026-12-05 (FC, heure, pas, lecture du cadran et des capacités de messages).
 
 ## GATT (UUID 16 bits sur la base Bluetooth)
 
@@ -44,6 +44,43 @@ Valeurs < 40 ou > 200 = pas de mesure.
 3. Mise à l'heure : `FE EA 20 0A 31 T3 T2 T1 T0 08`, T = heure locale lue comme une heure GMT+8, en secondes,
    **gros-boutiste** ; puis fuseau `FE EA 20 0B BB 07 00 o0 o1 o2 o3` (décalage UTC en s, int32 petit-boutiste).
 4. Horodatages renvoyés par la montre : uint32 **petit-boutiste**, même convention « heure locale lue en GMT+8 ».
+
+## Pas
+
+- `FEE1` (lecture + notif) : pas u24 | distance m u24 | calories kcal u24 (petit-boutiste ; FF FF FF = 0).
+  R60 : `888 pas, 737 m, 51 kcal` lus à la connexion.
+- Historique : `33 jj` (0 aujourd'hui … 2) → `33 jj` + mêmes champs ; `B6 00 jj` (0-6) → champs de 4 octets.
+
+## Notifications (cmd `0x41`)
+
+| Fonction | Envoi |
+|---|---|
+| Notification | `41 <type> <UTF-8 « Titre:Message »>` (titre ≤ 64 octets, total ≤ max − 10, « … » si coupé) |
+| Appel entrant | `41 00 <nom ou numéro ≤ 38 octets>` ; fin de sonnerie `41 FF` ; appel manqué = type 45 |
+| Longueur max | `BB 0B` → `BB 0B lo hi` (R60 : **240**) |
+| Types connus | `B9 14 00` → `B9 14 x x <types…>` (R60 : 0-15, 17, 31, 45, 128) |
+| « Autres applis » sur la montre | `1C 01` / `1C 00` ; lire `2C` |
+
+Types (firmware ≥ 161 ; code = chiffres du 3e champ de `2A28`, R60 `MOY-89N2-2.0.0` → 200) : 0 appel, 1 SMS, 2 WeChat,
+3 QQ, 4 Facebook, 5 Twitter, 6 Instagram, 7 Skype, 8 WhatsApp, 9 Line, 10 Kakao, 11 e-mail, 12 Messenger, 13 Zalo,
+14 Telegram, 15 Viber, 17 Gmail, 45 appel manqué, **128 = autre appli** (n'importe laquelle).
+Montre → téléphone : `67 op` (0/6/7 lecture-pause, 1 préc., 2 suiv., 3 raccrocher, 4/5 volume), `62` trouver le téléphone.
+
+## Cadran personnalisé
+
+- Lire `39` → 37 octets + 9 : position de l'heure (0 haut, 1 bas) | info au-dessus | info en dessous
+  (0 rien, 1 date, 2 sommeil, 3 FC, 4 pas) | couleur RGB565 BE | MD5 du fond (32 chiffres hexa, un par octet ; tout à 0 =
+  fond d'origine) | largeur BE16 | largeur vignette | hauteur | hauteur vignette | format (0 LZO, 2 RGB par ligne,
+  4 RTK, FE Sifli, FF brut).
+- R60 : `00 03 04 FF FF <md5> 01 9A 00 F0 01 F6 01 26 FF` → heure en haut, FC au-dessus, pas en dessous, blanc,
+  **410×502**, vignette **240×294**, format **brut** (RGB565 gros-boutiste, fond puis vignette = 552 760 octets).
+- Écrire `38` + les 37 octets (MD5 du PNG du fond), puis le fond :
+  1. `6E <taille u32 BE>` ;
+  2. la montre demande chaque morceau : `6E <index u16 BE>` (éventuellement `BA 01 lo hi` = taille de morceau) ;
+  3. réponse : morceau brut de 244 octets écrit sur **FEE6** ;
+  4. fin : `6E FF FF <CRC hi lo>` (CRC16 « Nordic », départ 0xFEEA) → `6E 00 00 00 00` si OK, `6E FF FF FF FF` sinon
+     (ou pour abandonner, avec le MD5 remis à zéro).
+- Choix du cadran affiché : `19 <index>`, lire `29`.
 
 ## Idée pour l'affichage sur la montre
 

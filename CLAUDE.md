@@ -89,6 +89,9 @@ l'usage perso de l'utilisateur : en faire un mode / des options, pas le cœur du
 - Mise à l'heure `31` + fuseau `BB` acceptés ; `2F` → `01` (FC à la journée 5 min) ; batterie 58 % (`2A19`).
 - Mesure `6D 00` : FC en direct sur `2A37` toutes les 2 s (84-88), puis résultat `6D 57` (87 bpm) après ~50 s,
   la montre arrête seule. iowoFit doit être arrêtée (force-stop) pendant l'utilisation.
+- Historique FC du jour `35 ii` validé (la montre envoie seule les pages suivantes). Pas sur `FEE1` validés.
+- Messages : 240 octets max, types 0-15/17/31/45/128 ; cadran 410×502 + vignette 240×294 en RGB565 brut
+  (`FaceLayout.kt`, `FaceImage.kt`, `Watch.sendFace`). Relais des notifications : `WatchNotify.kt` (applis au choix).
 
 Étape actuelle : **appli de test** (ce dépôt) pour valider le protocole et récupérer des
 journaux (carte des boutons, modes vidéo, live, synchro, filmer en charge, chauffe).
