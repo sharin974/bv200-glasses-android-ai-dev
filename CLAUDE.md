@@ -63,7 +63,15 @@ l'usage perso de l'utilisateur : en faire un mode / des options, pas le cœur du
 - Notif `73 01` = médias **pas encore transférés** (remis à 0 après synchro) ; ~1 min après la fin d'une
   synchro les lunettes envoient `73 09 FF 02` puis `73 01` à 0 → ne déclencher le transfert auto que si > 0.
 - `media.config` vide : les lunettes ferment la connexion (« unexpected end of stream ») = 0 fichier.
-- Pas de trame « lunettes portées / retirées » observée en les mettant / retirant.
+- Pas de trame « lunettes portées / retirées » observée en les mettant / retirant. Détection de port gérée
+  par le firmware seul : cmd `0x46` lire `01 00` → `01 <1=activée>`, écrire `02 01` / `02 00` (activée par
+  défaut sur le BV200). Pas de commande d'extinction trouvée ; redémarrage `0x41 02 01 0E`, **retour usine
+  `02 01 0A` (ne pas exposer)**.
+- **Bluetooth classique (appels/musique) des lunettes : cmd `0x49`** — lire `01 00` → `01 <1 allumé/2 éteint>
+  <1 connecté/2 non>` ; couper `02 02` (validé : Android voit BR/EDR déconnecté, BLE reste) ; rallumer
+  `02 01`, puis le téléphone doit reconnecter : `connect()` caché A2DP accepté, HFP refusé
+  (SecurityException) mais revient tout seul ; + `fetchUuidsWithSdp()` (`ClassicAudio.kt`). Validé < 5 s.
+  Option « couper l'audio quand en charge » (rangées) → les appels restent sur le téléphone.
 - Photo IA validée : vignette **384×288** (~15 Ko, 15 morceaux, 1,7 s).
 - Voix bouton IA : cmd `0x59` = paquets Opus 16 kHz mono 20 ms (voir docs/boutons.md).
 - Live : serveur « AW RTSP Streaming » (live555), H.264 Main **1600×1200 30 i/s** + AAC 8 kHz mono.

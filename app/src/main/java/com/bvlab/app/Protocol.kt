@@ -29,6 +29,8 @@ object Proto {
     const val CMD_BATTERY = 0x42   // lecture batterie : `00 00` → [0]=%, [1]=1 si en charge
     const val CMD_INFO = 0x43      // versions : `00 00` → 4 longueurs u16 LE puis textes UTF-8
     const val CMD_CAPS = 0x47      // capacités : `01 00` → drapeaux (résolution, HDR, orientation…)
+    const val CMD_WEAR = 0x46      // détection de port (firmware) : lire `01 00`, activer `02 01`, couper `02 00`
+    const val CMD_CLASSIC_BT = 0x49 // Bluetooth classique (appels/musique) : lire `01 00`, allumer `02 01`, couper `02 02`
     const val CMD_IMAGE = 0xFD     // photo IA (double appui bas) transférée en BLE, par morceaux
 
     /** Demande du morceau `index` de la photo IA : `01 <index u16 LE>` (appli officielle). */
@@ -128,6 +130,9 @@ object Proto {
         val extra = when {
             f.cmd == CMD_BATTERY && p.size >= 2 -> "→ batterie ${u8(p, 0)} % · charge : ${if (u8(p, 1) == 1) "OUI" else "non"}"
             f.cmd == CMD_TIME -> "→ heure réglée (accusé)"
+            f.cmd == CMD_WEAR && p.size >= 2 -> "→ détection de port : ${if (u8(p, 1) == 1) "activée" else "désactivée"}"
+            f.cmd == CMD_CLASSIC_BT && p.size >= 3 ->
+                "→ Bluetooth audio des lunettes : ${if (u8(p, 1) == 1) "allumé" else "éteint"} · ${if (u8(p, 2) == 1) "connecté" else "non connecté"}"
             f.cmd == CMD_INFO -> deviceInfo(p)?.let { "→ versions : $it" } ?: ""
             f.cmd == CMD_CAPS && p.size >= 9 -> "→ capacités : firmware v%02X · résolution=%s · HDR=%s · orientation=%s · authentification=%s".format(
                 u8(p, 0), yes(u8(p, 6) and 0x20), yes(u8(p, 8) and 0x04), yes(u8(p, 4) and 0x80), yes(u8(p, 8) and 0x40))

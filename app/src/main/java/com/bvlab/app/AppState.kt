@@ -20,6 +20,9 @@ object AppState {
     var charging by mutableStateOf<Boolean?>(null)
     var battery by mutableStateOf<Int?>(null)
     var serviceRunning by mutableStateOf(false)
+    var classicBtOn by mutableStateOf<Boolean?>(null)
+    var classicBtConnected by mutableStateOf<Boolean?>(null)
+    var wearDetection by mutableStateOf<Boolean?>(null)
     var lastMedia by mutableStateOf("—")
     var syncStatus by mutableStateOf("—")
 
