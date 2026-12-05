@@ -116,6 +116,7 @@ object PhoneControl {
 
     @SuppressLint("MissingPermission")
     private fun endCall(c: Context) {
+        if (!Settings.watchHangUp(c)) { Log.d("⌚ Raccrocher : désactivé dans BV Lab"); return }
         if (!canEndCall(c)) { Log.d("⌚ Raccrocher : autorisation « appels » manquante"); return }
         try { @Suppress("DEPRECATION") c.getSystemService(TelecomManager::class.java).endCall() }
         catch (e: Exception) { Log.d("⌚ Raccrocher : échec $e") }
