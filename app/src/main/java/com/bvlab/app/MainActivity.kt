@@ -80,8 +80,21 @@ fun App() {
     val ctx = LocalContext.current
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
         Log.d("Autorisations : " + res.entries.joinToString { "${it.key.substringAfterLast('.')}=${if (it.value) "OK" else "REFUSÉ"}" })
+        // Lunettes déjà connues : on relance le service, qui se reconnecte tout seul.
+        val btOk = Build.VERSION.SDK_INT < 31 || res[Manifest.permission.BLUETOOTH_CONNECT] != false
+        if (btOk && Settings.lastDevice(ctx) != null) GlassesService.start(ctx)
     }
     LaunchedEffect(Unit) { permLauncher.launch(requiredPermissions()) }
+    // Rafraîchi quand on revient sur l'appli (l'utilisateur a pu changer le réglage batterie)
+    var batteryOk by remember { mutableStateOf(Settings.isIgnoringBatteryOptimizations(ctx)) }
+    var autoSync by remember { mutableStateOf(Settings.autoSync(ctx)) }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) batteryOk = Settings.isIgnoringBatteryOptimizations(ctx)
+        }
+        lifecycle.addObserver(obs); onDispose { lifecycle.removeObserver(obs) }
+    }
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
@@ -104,9 +117,22 @@ fun App() {
                 OutlinedButton(onClick = { GlassesBle.disconnect() }) { Text("Déconnecter") }
             }
             for (d in AppState.devices.take(12)) {
-                OutlinedButton(onClick = { GlassesBle.connect(d.address, d.name) }, modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(onClick = { GlassesBle.connect(d.address, d.name); GlassesService.start(ctx) }, modifier = Modifier.fillMaxWidth()) {
                     Text("${if (d.looksLikeGlasses) "👓 " else ""}${d.name}  ·  ${d.address}  ·  ${d.rssi} dBm", fontSize = 12.sp)
                 }
+            }
+        }
+
+        Section("Arrière-plan") {
+            Info("Service", if (GlassesService.running) "actif (notification)" else "arrêté")
+            Info("Batterie en arrière-plan", if (batteryOk) "autorisée ✅" else "restreinte ⚠ (Android peut couper l'appli)")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!batteryOk) Button(onClick = { Settings.requestIgnoreBatteryOptimizations(ctx) }) { Text("Autoriser l'arrière-plan") }
+                OutlinedButton(onClick = { GlassesBle.disconnect(); GlassesService.stop(ctx) }) { Text("Arrêter le service") }
+            }
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                androidx.compose.material3.Switch(checked = autoSync, onCheckedChange = { autoSync = it; Settings.setAutoSync(ctx, it) })
+                Text("  Transfert auto des nouveaux médias vers la Galerie", fontSize = 13.sp)
             }
         }
 

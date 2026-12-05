@@ -37,6 +37,11 @@ object GlassesBle {
     val listeners = CopyOnWriteArrayList<(Frame) -> Unit>()
 
     val isReady get() = writeChar != null && gatt != null
+    val isConnecting get() = gatt != null && writeChar == null
+
+    /** true quand c'est l'utilisateur qui a déconnecté : pas de reconnexion automatique. */
+    private var userDisconnect = false
+    private var discovered = false
 
     fun init(c: Context) { ctx = c.applicationContext }
 
@@ -79,24 +84,37 @@ object GlassesBle {
 
     // ---------- Connexion ----------
 
-    fun connect(address: String, name: String?) {
+    /**
+     * Connexion aux lunettes. `auto = true` : connexion « en attente » d'Android (autoConnect), qui
+     * aboutit dès que les lunettes sont à portée, sans délai d'expiration et à faible consommation.
+     */
+    fun connect(address: String, name: String?, auto: Boolean = false) {
         stopScan()
-        disconnect()
-        val device: BluetoothDevice = adapter.getRemoteDevice(address)
+        closeGatt()
+        userDisconnect = false
+        Settings.setLastDevice(ctx, address, name)
+        val device: BluetoothDevice = adapter?.getRemoteDevice(address) ?: run { Log.d("Bluetooth désactivé ?"); return }
         AppState.deviceName = name
         AppState.deviceAddress = address
         AppState.ssid = Proto.hotspotSsid(name, address)
-        AppState.bleState = "Connexion…"
-        Log.d("Connexion à $name ($address) — SSID hotspot attendu : ${AppState.ssid}")
-        gatt = device.connectGatt(ctx, false, gattCb, BluetoothDevice.TRANSPORT_LE)
+        AppState.bleState = if (auto) "En attente des lunettes…" else "Connexion…"
+        Log.d("Connexion${if (auto) " automatique" else ""} à $name ($address) — SSID hotspot attendu : ${AppState.ssid}")
+        discovered = false
+        gatt = device.connectGatt(ctx, auto, gattCb, BluetoothDevice.TRANSPORT_LE)
     }
 
+    /** Déconnexion demandée par l'utilisateur (pas de reconnexion automatique). */
     fun disconnect() {
+        userDisconnect = true
+        closeGatt()
+        AppState.bleState = "Déconnecté"
+    }
+
+    private fun closeGatt() {
         gatt?.let { try { it.disconnect(); it.close() } catch (_: Exception) {} }
         gatt = null; writeChar = null
         gattQueue.clear(); busy = false
         mainAsm.reset(); uartAsm.reset()
-        AppState.bleState = "Déconnecté"
     }
 
     private val gattCb = object : BluetoothGattCallback() {
@@ -105,18 +123,24 @@ object GlassesBle {
                 if (newState == BluetoothProfile.STATE_CONNECTED) {
                     Log.d("BLE connecté (status=$status), demande MTU 247")
                     AppState.bleState = "Connecté, découverte…"
-                    if (!g.requestMtu(247)) g.discoverServices()
+                    if (!g.requestMtu(247)) { discovered = true; g.discoverServices() }
                 } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
                     Log.d("BLE déconnecté (status=$status)")
                     try { g.close() } catch (_: Exception) {}
                     if (g == gatt) { gatt = null; writeChar = null; gattQueue.clear(); busy = false }
                     AppState.bleState = "Déconnecté"
+                    // Perte de connexion (hors de portée, lunettes éteintes…) : on attend leur retour.
+                    val last = Settings.lastDevice(ctx)
+                    if (!userDisconnect && gatt == null && last != null && GlassesService.running) {
+                        main.postDelayed({ if (gatt == null && !userDisconnect) connect(last.first, last.second, auto = true) }, 2_000)
+                    }
                 }
             }
         }
 
         override fun onMtuChanged(g: BluetoothGatt, newMtu: Int, status: Int) {
-            ui { mtu = newMtu; Log.d("MTU = $newMtu"); g.discoverServices() }
+            // Certains téléphones appellent ce rappel deux fois : une seule découverte des services.
+            ui { mtu = newMtu; Log.d("MTU = $newMtu"); if (!discovered) { discovered = true; g.discoverServices() } }
         }
 
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {

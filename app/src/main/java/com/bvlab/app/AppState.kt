@@ -19,6 +19,7 @@ object AppState {
     var glassIp by mutableStateOf<String?>(null)
     var charging by mutableStateOf<Boolean?>(null)
     var battery by mutableStateOf<Int?>(null)
+    var serviceRunning by mutableStateOf(false)
     var lastMedia by mutableStateOf("—")
     var syncStatus by mutableStateOf("—")
 

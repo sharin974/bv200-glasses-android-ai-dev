@@ -21,6 +21,35 @@ object Glasses {
 
     private var lastInit = 0L
 
+    /** Reconnexion aux dernières lunettes utilisées (lancement de l'appli, service relancé). */
+    fun reconnectLast() {
+        val (addr, name) = Settings.lastDevice(app) ?: return
+        if (GlassesBle.isReady || GlassesBle.isConnecting) return
+        GlassesBle.connect(addr, name, auto = true)
+    }
+
+    // ---------------------------------------------------------------- transfert automatique
+    private val autoSync = Runnable {
+        when {
+            !Settings.autoSync(app) -> {}
+            AppState.liveRunning -> Log.d("Transfert auto reporté : live en cours")
+            syncing -> Log.d("Transfert auto : synchro déjà en cours")
+            !GlassesBle.isReady -> Log.d("Transfert auto annulé : lunettes déconnectées")
+            else -> { Log.d("Transfert auto des nouveaux médias"); syncMedia() }
+        }
+    }
+
+    /** Nouveau média sur les lunettes : on attend un peu (plusieurs photos d'affilée) puis on transfère. */
+    private fun scheduleAutoSync() {
+        if (!Settings.autoSync(app)) return
+        main.removeCallbacks(autoSync)
+        main.postDelayed(autoSync, Settings.AUTO_SYNC_DELAY_MS)
+        AppState.syncStatus = "Transfert auto dans ${Settings.AUTO_SYNC_DELAY_MS / 1000} s…"
+    }
+
+    @Volatile var syncing = false
+        private set
+
     /** Séquence de l'appli officielle à la connexion : heure, capacités, versions, batterie. */
     private fun onConnected() {
         val now = System.currentTimeMillis()
@@ -56,7 +85,10 @@ object Glasses {
         when (Proto.u8(p, 0)) {
             2 -> fetchAiPhoto()
             10 -> saveVoice()
-            1 -> if (p.size >= 7) AppState.lastMedia = "photos ${Proto.u16(p, 1)} · vidéos ${Proto.u16(p, 3)} · audios ${Proto.u16(p, 5)}"
+            1 -> {
+                if (p.size >= 7) AppState.lastMedia = "photos ${Proto.u16(p, 1)} · vidéos ${Proto.u16(p, 3)} · audios ${Proto.u16(p, 5)}"
+                scheduleAutoSync()
+            }
             5 -> { AppState.charging = p.size > 2 && Proto.u8(p, 2) == 1; if (p.size > 1) AppState.battery = Proto.u8(p, 1) }
             8 -> if (p.size >= 5) AppState.glassIp = (1..4).joinToString(".") { Proto.u8(p, it).toString() }
         }
@@ -144,7 +176,7 @@ object Glasses {
 
     /** Demande aux lunettes d'ouvrir leur Wi-Fi (`wifiCmd`), s'y connecte, puis donne réseau + IP. */
     private fun openWifi(wifiCmd: ByteArray, then: (Network, String) -> Unit) {
-        if (!GlassesBle.isReady) { Log.d("⚠ Connecte d'abord les lunettes en Bluetooth"); return }
+        if (!GlassesBle.isReady) { Log.d("⚠ Connecte d'abord les lunettes en Bluetooth"); if (syncing) { AppState.syncStatus = "Lunettes déconnectées"; endSync() }; return }
         AppState.glassIp = null
         AppState.wifiState = "Activation Wi-Fi lunettes…"
         cmd(wifiCmd)
@@ -160,7 +192,7 @@ object Glasses {
                     AppState.wifiState = "Connecté"
                     waitIp(net, 0, then)
                 },
-                onFail = { AppState.wifiState = "Échec : $it" })
+                onFail = { AppState.wifiState = "Échec : $it"; if (syncing) { AppState.syncStatus = "Échec Wi-Fi"; endSync() } })
         }
     }
 
@@ -169,23 +201,36 @@ object Glasses {
         if (ip != null) { Log.d("IP lunettes (BLE) : $ip"); then(net, ip); return }
         if (tries >= 15) {
             val gw = GlassesWifi.gateway(app)
-            if (gw == null) { Log.d("⚠ IP des lunettes inconnue"); AppState.wifiState = "IP inconnue"; return }
+            if (gw == null) { Log.d("⚠ IP des lunettes inconnue"); AppState.wifiState = "IP inconnue"; if (syncing) endSync(); return }
             Log.d("IP lunettes (passerelle) : $gw"); AppState.glassIp = gw; then(net, gw); return
         }
         main.postDelayed({ waitIp(net, tries + 1, then) }, 200)
     }
 
     fun syncMedia() {
+        if (syncing) { Log.d("Synchro déjà en cours"); return }
+        main.removeCallbacks(autoSync)
+        syncing = true
         AppState.syncStatus = "Préparation…"
+        // Filet de sécurité : si le Wi-Fi n'aboutit jamais, on libère le verrou.
+        main.postDelayed(syncWatchdog, 120_000)
         openWifi(Proto.WIFI_HOTSPOT) { net, ip ->
             thread(name = "sync") {
                 MediaSync.run(app, net, ip)
-                ui { GlassesWifi.disconnect(app); AppState.wifiState = "Déconnecté (synchro finie)" }
+                ui { GlassesWifi.disconnect(app); AppState.wifiState = "Déconnecté (synchro finie)"; endSync() }
             }
         }
     }
 
+    private val syncWatchdog = Runnable {
+        if (syncing) { Log.d("⚠ Synchro bloquée, abandon"); GlassesWifi.disconnect(app); AppState.syncStatus = "Échec (délai dépassé)"; endSync() }
+    }
+
+    private fun endSync() { syncing = false; main.removeCallbacks(syncWatchdog) }
+
     fun startLive() {
+        if (syncing) { Log.d("⚠ Synchro en cours : live impossible pour l'instant"); return }
+        main.removeCallbacks(autoSync)
         openWifi(Proto.LIVE_HOTSPOT) { net, ip ->
             RtspProxy.start(net, ip)
             AppState.liveUrl = "rtsp://127.0.0.1:8554/ch0"
