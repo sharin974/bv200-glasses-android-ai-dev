@@ -33,6 +33,9 @@ object Settings {
     fun notifyCalls(c: Context) = prefs(c).getBoolean("notifyCalls", true)
     fun setNotifyCalls(c: Context, v: Boolean) = prefs(c).edit().putBoolean("notifyCalls", v).apply()
 
+    fun watchHangUp(c: Context) = prefs(c).getBoolean("watchHangUp", true)
+    fun setWatchHangUp(c: Context, v: Boolean) = prefs(c).edit().putBoolean("watchHangUp", v).apply()
+
     fun watchWeather(c: Context) = prefs(c).getBoolean("watchWeather", false)
     fun setWatchWeather(c: Context, v: Boolean) = prefs(c).edit().putBoolean("watchWeather", v).apply()
 
