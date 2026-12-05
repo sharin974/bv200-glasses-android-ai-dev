@@ -201,23 +201,25 @@ fun FaceCard() {
         Text("Cadran personnalisé", style = MaterialTheme.typography.titleMedium)
         Text("Écran ${cur.width}×${cur.height}, image au format ${cur.compressionName}. Choisissez ensuite ce cadran sur la montre (appui long sur l’écran).",
             style = MaterialTheme.typography.bodySmall, color = Bv.Muted)
-        // Aperçu approximatif
+        // Aperçu fidèle au rendu de la R60 : bloc aligné à gauche, en bas (ou en haut), petites infos autour de l'heure
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Box(Modifier.size(200.dp * cur.width / maxOf(cur.width, cur.height), 200.dp * cur.height / maxOf(cur.width, cur.height))
-                .clip(RoundedCornerShape(28.dp)).background(Color(0xFF101418)).border(1.dp, Bv.Muted.copy(alpha = .3f), RoundedCornerShape(28.dp))) {
+            val wDp = 200.dp * cur.width / maxOf(cur.width, cur.height)
+            val hDp = 200.dp * cur.height / maxOf(cur.width, cur.height)
+            Box(Modifier.size(wDp, hDp).clip(RoundedCornerShape(26.dp)).background(Color(0xFF101418))
+                .border(1.dp, Bv.Muted.copy(alpha = .3f), RoundedCornerShape(26.dp))) {
                 bg?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
                 val col = Color(edit.argb)
-                val label = { v: Int -> when (v) { 1 -> "VEN. 05/12"; 2 -> "7 h 20"; 3 -> "♥ ${Watch.hr ?: 72}"; 4 -> "👣 ${Watch.steps ?: 4321}"; else -> "" } }
-                Column(Modifier.fillMaxSize().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                val label = { v: Int -> when (v) { 1 -> "12/05 VEN"; 2 -> "7H20"; 3 -> "♥ ${Watch.hr ?: 72}BPM"; 4 -> "👣 ${Watch.steps ?: 4321}"; else -> "" } }
+                Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 18.dp), horizontalAlignment = Alignment.Start,
                     verticalArrangement = if (edit.timePosition == 0) Arrangement.Top else Arrangement.Bottom) {
-                    Text(label(edit.top), color = col, fontSize = 13.sp)
-                    Text("21:45", color = col, fontSize = 40.sp, fontWeight = FontWeight.SemiBold)
-                    Text(label(edit.bottom), color = col, fontSize = 13.sp)
+                    if (edit.top != 0) Text(label(edit.top), color = col, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                    Text("22:58", color = col, fontSize = 34.sp, fontWeight = FontWeight.Bold, lineHeight = 36.sp)
+                    if (edit.bottom != 0) Text(label(edit.bottom), color = col, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
         Text("Heure", style = MaterialTheme.typography.labelLarge, color = Bv.Muted)
-        Choice(listOf(0 to "En haut", 1 to "En bas"), edit.timePosition) { edit = edit.copy(timePosition = it) }
+        Choice(listOf(0 to "En haut à gauche", 1 to "En bas à gauche"), edit.timePosition) { edit = edit.copy(timePosition = it) }
         Text("Au-dessus de l’heure", style = MaterialTheme.typography.labelLarge, color = Bv.Muted)
         Choice(FaceLayout.CONTENTS, edit.top) { edit = edit.copy(top = it) }
         Text("Sous l’heure", style = MaterialTheme.typography.labelLarge, color = Bv.Muted)
