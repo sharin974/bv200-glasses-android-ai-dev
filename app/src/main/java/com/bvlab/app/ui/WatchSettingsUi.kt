@@ -149,6 +149,11 @@ fun WatchDisplayCard() {
         }
         Label("Écran allumé")
         Pick(listOf(5, 10, 15, 30), WatchMore.screenOn, { "$it${NNBSP}s" }) { WatchMore.setScreenOn(it) }
+        Label("Lever le poignet actif")
+        val periods = listOf((0 to 1439), (7 * 60 to 22 * 60), (8 * 60 to 20 * 60))
+        val curP = WatchMore.raisePeriod?.let { periods.indexOf(it).takeIf { i -> i >= 0 } ?: -1 }
+        Pick(listOf(0, 1, 2), curP, { listOf("Toujours", "7 h → 22 h", "8 h → 20 h")[it] }) { WatchMore.changeRaisePeriod(periods[it].first, periods[it].second) }
+        WatchMore.raisePeriod?.takeIf { curP == -1 }?.let { Text("Actuellement ${hhmm(it.first)} → ${hhmm(it.second)}", style = MaterialTheme.typography.labelMedium, color = Bv.Muted) }
         Label("Montre portée au poignet")
         Pick(listOf(0, 1), WatchMore.hand, { if (it == 0) "Gauche" else "Droit" }) { WatchMore.changeHand(it) }
         Label("Vibration")
