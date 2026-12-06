@@ -20,6 +20,7 @@ import android.os.Looper
 class GlassesService : Service() {
     private val main = Handler(Looper.getMainLooper())
     private var lastText = ""
+    private var lastWatchText: String? = null
 
     private val refresh = object : Runnable {
         override fun run() { updateNotification(); main.postDelayed(this, 3_000) }
@@ -33,6 +34,10 @@ class GlassesService : Service() {
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Lunettes connectées", NotificationManager.IMPORTANCE_LOW).apply {
             description = "Garde la connexion aux lunettes en arrière-plan"
+            setShowBadge(false)
+        })
+        nm.createNotificationChannel(NotificationChannel(WATCH_CHANNEL, "Montre", NotificationManager.IMPORTANCE_LOW).apply {
+            description = "Fréquence cardiaque, pas et batterie de la montre"
             setShowBadge(false)
         })
         val n = build()
@@ -59,8 +64,10 @@ class GlassesService : Service() {
                 Glasses.setClassicBt(!on); AppState.classicBtOn = !on; updateNotification()
             }
             ACTION_STOP -> { stopSelf(); return START_NOT_STICKY }
+            ACTION_WATCH_HR -> if (Watch.ready) Watch.measureOnce()
+            ACTION_WATCH_FIND -> if (Watch.ready) Watch.findWatch()
             PhoneControl.ACTION_STOP_FIND -> PhoneControl.stopFind(this)
-            null -> { lastText = ""; updateNotification() }   // appli rouverte : réafficher la notification
+            null -> { lastText = ""; lastWatchText = null; updateNotification() }   // appli rouverte : réafficher la notification
         }
         // Reconnexion aux dernières lunettes si besoin (ex. service relancé par le système)
         if (!GlassesBle.isReady && !GlassesBle.isConnecting) Glasses.reconnectLast()
@@ -70,6 +77,7 @@ class GlassesService : Service() {
 
     override fun onDestroy() {
         main.removeCallbacks(refresh)
+        getSystemService(NotificationManager::class.java).cancel(WATCH_ID)
         running = false
         Log.d("Service arrière-plan arrêté")
         super.onDestroy()
@@ -84,6 +92,7 @@ class GlassesService : Service() {
     }
 
     private fun updateNotification() {
+        updateWatchNotification()
         val t = text()
         if (t == lastText) return
         lastText = t
@@ -116,9 +125,58 @@ class GlassesService : Service() {
             .build()
     }
 
+    // ---------------------------------------------------------------- notification de la montre
+
+    private fun watchText(): Pair<String, String>? {
+        if (Watch.name == null || Settings.watch(this) == null) return null
+        val title = buildString {
+            append(Watch.name ?: "Montre")
+            if (!Watch.ready) append(" — ${Watch.state.lowercase()}")   // l'état n'apparaît que si la montre n'est pas connectée
+            Watch.battery?.let { append(" · 🔋 $it %") }
+        }
+        val hr = Watch.hr?.let { "❤ $it bpm" } ?: "❤ —"
+        val goal = WatchMore.goal
+        val steps = Watch.steps?.let { s -> "👣 ${fmt(s)}${goal?.let { " / ${fmt(it)}" } ?: ""} pas" } ?: "👣 —"
+        return title to "$hr · $steps"
+    }
+
+    private fun fmt(n: Int) = String.format(java.util.Locale.FRANCE, "%,d", n).replace(' ', ' ').replace(' ', ' ')
+
+    private fun updateWatchNotification() {
+        val nm = getSystemService(NotificationManager::class.java)
+        val t = watchText()
+        val key = t?.let { "${it.first}|${it.second}" } ?: ""
+        if (key == lastWatchText) return
+        lastWatchText = key
+        if (t == null) { nm.cancel(WATCH_ID); return }
+        val open = PendingIntent.getActivity(
+            this, 1, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra(MainActivity.EXTRA_WATCH, true),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val b = Notification.Builder(this, WATCH_CHANNEL)
+            .setSmallIcon(R.drawable.ic_stat_bvlab)
+            .setContentTitle(t.first)
+            .setContentText(t.second)
+            .setContentIntent(open)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+        val steps = Watch.steps; val goal = WatchMore.goal
+        if (steps != null && goal != null && goal > 0) b.setProgress(goal, steps.coerceAtMost(goal), false)
+        if (Watch.ready) {
+            b.addAction(Notification.Action.Builder(null, "❤ Mesurer", action(ACTION_WATCH_HR)).build())
+            b.addAction(Notification.Action.Builder(null, "Faire vibrer", action(ACTION_WATCH_FIND)).build())
+        }
+        nm.notify(WATCH_ID, b.build())
+    }
+
     companion object {
         private const val CHANNEL = "glasses"
         private const val ID = 1
+        private const val WATCH_CHANNEL = "watch"
+        private const val WATCH_ID = 2
+        const val ACTION_WATCH_HR = "com.bvlab.app.WATCH_HR"
+        const val ACTION_WATCH_FIND = "com.bvlab.app.WATCH_FIND"
         const val ACTION_PHOTO = "com.bvlab.app.PHOTO"
         const val ACTION_VIDEO = "com.bvlab.app.VIDEO"
         const val ACTION_SYNC = "com.bvlab.app.SYNC"

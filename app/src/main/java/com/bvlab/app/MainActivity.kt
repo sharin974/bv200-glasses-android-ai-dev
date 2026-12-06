@@ -18,7 +18,17 @@ class MainActivity : ComponentActivity() {
         )
         super.onCreate(savedInstanceState)
         Glasses.init(applicationContext)
+        handle(intent)
         setContent { BvTheme { BvApp() } }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        handle(intent)
+    }
+
+    private fun handle(i: android.content.Intent?) {
+        if (i?.getBooleanExtra(EXTRA_WATCH, false) == true) { AppState.openWatch = true; i.removeExtra(EXTRA_WATCH) }
     }
 
     override fun onResume() {
@@ -29,4 +39,6 @@ class MainActivity : ComponentActivity() {
             checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) == android.content.pm.PackageManager.PERMISSION_GRANTED
         if (btOk && Settings.lastDevice(this) != null) GlassesService.start(this)
     }
+
+    companion object { const val EXTRA_WATCH = "watch" }
 }

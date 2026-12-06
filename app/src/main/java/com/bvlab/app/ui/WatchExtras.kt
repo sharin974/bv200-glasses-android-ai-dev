@@ -68,6 +68,15 @@ fun StepsCard() {
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text(Watch.steps?.let { "%,d".format(it).replace(',', NNBSP) } ?: "—", fontSize = 30.sp, fontWeight = FontWeight.SemiBold, color = Bv.Text)
                     Text("${NNBSP}pas", style = MaterialTheme.typography.bodyLarge, color = Bv.Muted, modifier = Modifier.padding(bottom = 5.dp))
+                    com.bvlab.app.WatchMore.goal?.let { g ->
+                        Text("${NNBSP}/${NNBSP}${"%,d".format(g).replace(',', NNBSP)}", style = MaterialTheme.typography.bodyLarge, color = Bv.Muted, modifier = Modifier.padding(bottom = 5.dp))
+                    }
+                }
+                val g = com.bvlab.app.WatchMore.goal; val st = Watch.steps
+                if (g != null && g > 0 && st != null) {
+                    androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().padding(vertical = 6.dp).height(5.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Bv.Track)) {
+                        androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth((st.toFloat() / g).coerceIn(0f, 1f)).height(5.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Bv.Teal))
+                    }
                 }
                 val d = Watch.distance; val k = Watch.calories
                 Text(listOfNotNull(d?.let { "%.2f${NNBSP}km".format(it / 1000f) }, k?.let { "$it${NNBSP}kcal" }).joinToString(" · ").ifEmpty { "Aujourd’hui" },
@@ -335,6 +344,28 @@ fun SleepCard() {
                     }
                 }
             }
+            SleepReportBlock(n.report())
         }
+    }
+}
+
+/** Bilan de la nuit : verdict + note, puis 2-3 conseils (comme l'appli officielle). */
+@Composable
+private fun SleepReportBlock(r: com.bvlab.app.SleepReport) {
+    val (fg, bg) = when (r.level) { 0 -> Bv.Teal to Bv.TealSoft; 1 -> Bv.Amber to Bv.AmberSoft; else -> Bv.RedText to Bv.RedSoft }
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Bv.Bg).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(r.verdict, style = MaterialTheme.typography.titleMedium, color = fg, modifier = Modifier.weight(1f))
+            Box(Modifier.clip(RoundedCornerShape(50)).background(bg).padding(horizontal = 10.dp, vertical = 3.dp)) {
+                Text("${r.score}${NNBSP}/${NNBSP}100", style = MaterialTheme.typography.labelLarge, color = fg)
+            }
+        }
+        for ((good, t) in r.tips) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(if (good) "✓" else "•", color = if (good) Bv.Teal else Bv.Amber, style = MaterialTheme.typography.bodyMedium)
+                Text(t, style = MaterialTheme.typography.bodySmall, color = Bv.Text)
+            }
+        }
+        Text("Indicatif, pas un avis médical.", style = MaterialTheme.typography.labelSmall, color = Bv.Muted)
     }
 }

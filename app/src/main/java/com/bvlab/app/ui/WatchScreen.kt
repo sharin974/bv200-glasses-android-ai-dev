@@ -42,13 +42,14 @@ import com.bvlab.app.Watch
 
 /** Montre (bêta) : association, fréquence cardiaque en direct, FC à la journée, mesure forcée. */
 @Composable
-fun WatchScreen(onBack: () -> Unit) {
+fun WatchScreen(onBack: () -> Unit, go: (Screen) -> Unit) {
     val ctx = LocalContext.current
     val paired = Watch.name != null && Settings.watch(ctx) != null
     var page by remember { androidx.compose.runtime.mutableStateOf("main") }
     if (page == "apps") { NotifyAppsPage { page = "main" }; return }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        ScreenHeader("Montre", onBack = onBack, badge = { Tag("Bêta") })
+        DeviceHeader(watch = true, glassesOn = com.bvlab.app.GlassesBle.isReady, watchOn = Watch.ready,
+            onPick = { if (!it) go(Screen.Home) }, onSettings = { go(Screen.Settings) })
         Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             if (!paired) PairCard() else {
                 StatusCard()
@@ -140,7 +141,7 @@ private fun HeartCard() {
                     Text(Watch.hr?.toString() ?: "—", fontSize = 40.sp, fontWeight = FontWeight.SemiBold, color = Bv.Text)
                     Text("${NNBSP}bpm", style = MaterialTheme.typography.bodyLarge, color = Bv.Muted, modifier = Modifier.padding(bottom = 8.dp))
                 }
-                Text(if (Watch.hrAt == 0L) "Pas encore de mesure" else "il y a ${ago(Watch.hrAt)}", style = MaterialTheme.typography.bodySmall, color = Bv.Muted)
+                Text(if (Watch.hrAt == 0L) "Pas encore de mesure" else ago(Watch.hrAt).replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.bodySmall, color = Bv.Muted)
             }
         }
         DayHrChart()

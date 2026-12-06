@@ -57,10 +57,23 @@ fun BvApp() {
 
     var screen by rememberSaveable { mutableStateOf(if (Settings.lastDevice(ctx) == null) Screen.Connect else Screen.Home) }
     var lastTab by rememberSaveable { mutableStateOf(Screen.Home) }
-    var watchFrom by rememberSaveable { mutableStateOf(Screen.Settings) }
-    fun go(s: Screen) { if (s == Screen.Watch) watchFrom = screen; if (s.tab) lastTab = s; screen = s }
+    var watchFrom by rememberSaveable { mutableStateOf(Screen.Home) }
+    var settingsFrom by rememberSaveable { mutableStateOf(Screen.Home) }
+    fun go(s: Screen) {
+        if (s == Screen.Watch && screen != Screen.Watch) watchFrom = if (screen == Screen.Settings) Screen.Settings else Screen.Home
+        if (s == Screen.Settings && screen != Screen.Settings && screen != Screen.Dev) settingsFrom = screen
+        if (s.tab) lastTab = s; screen = s
+    }
+    // Notification de la montre : ouvre directement l'onglet Montre
+    LaunchedEffect(com.bvlab.app.AppState.openWatch) {
+        if (com.bvlab.app.AppState.openWatch) { com.bvlab.app.AppState.openWatch = false; watchFrom = Screen.Home; screen = Screen.Watch }
+    }
     BackHandler(enabled = screen != Screen.Home && !(screen == Screen.Connect && Settings.lastDevice(ctx) == null)) {
-        screen = when (screen) { Screen.Dev -> Screen.Settings; Screen.Watch -> watchFrom; else -> if (screen.tab) Screen.Home else lastTab }
+        screen = when (screen) {
+            Screen.Dev -> Screen.Settings; Screen.Watch -> watchFrom
+            Screen.Settings -> if (settingsFrom == Screen.Watch) Screen.Watch else lastTab
+            else -> if (screen.tab) Screen.Home else lastTab
+        }
     }
 
     Scaffold(
@@ -87,9 +100,9 @@ fun BvApp() {
                 Screen.Live -> LiveScreen(::go)
                 Screen.Assistant -> AssistantScreen(::go)
                 Screen.Buttons -> ButtonsScreen(::go)
-                Screen.Settings -> SettingsScreen(onBack = { screen = lastTab }, go = ::go)
+                Screen.Settings -> SettingsScreen(onBack = { screen = if (settingsFrom == Screen.Watch) Screen.Watch else lastTab }, go = ::go)
                 Screen.Dev -> DevScreen(onBack = { screen = Screen.Settings })
-                Screen.Watch -> WatchScreen(onBack = { screen = watchFrom })
+                Screen.Watch -> WatchScreen(onBack = { screen = watchFrom }, go = ::go)
                 Screen.Connect -> ConnectScreen(
                     onDone = { go(Screen.Home) },
                     onBack = if (Settings.lastDevice(ctx) != null) ({ screen = lastTab }) else null,

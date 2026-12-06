@@ -63,6 +63,9 @@ object AppState {
     var aiError by mutableStateOf<String?>(null)
     var aiWithPhoto by mutableStateOf(false)
 
+    /** Demande d'ouverture de l'onglet Montre (appui sur sa notification). */
+    var openWatch by mutableStateOf(false)
+
     val devices = mutableStateListOf<FoundDevice>()
 }
 

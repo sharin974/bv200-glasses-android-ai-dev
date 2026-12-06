@@ -68,6 +68,46 @@ fun ScreenHeader(
     }
 }
 
+/**
+ * En-tête principal : onglets « Lunettes | Montre » (remplace le titre « BV Lab ») + réglages à droite.
+ * Chaque onglet porte un point d'état (turquoise = connecté).
+ */
+@Composable
+fun DeviceHeader(watch: Boolean, glassesOn: Boolean, watchOn: Boolean, onPick: (Boolean) -> Unit, onSettings: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(Bv.Surface).padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            DeviceTab("Lunettes", BvIcons.Glasses, !watch, glassesOn, Modifier.weight(1f)) { onPick(false) }
+            DeviceTab("Montre", BvIcons.Watch, watch, watchOn, Modifier.weight(1f)) { onPick(true) }
+        }
+        IconButton(onClick = onSettings) { Icon(BvIcons.Gear, "Réglages", tint = Bv.Muted) }
+    }
+}
+
+@Composable
+private fun DeviceTab(label: String, icon: ImageVector, selected: Boolean, connected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Row(
+        modifier.clip(RoundedCornerShape(10.dp))
+            .background(if (selected) Bv.TealSoft else Color.Transparent)
+            .clickable(role = Role.Tab, onClick = onClick)
+            .heightIn(min = 44.dp).padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        Icon(icon, null, tint = if (selected) Bv.Teal else Bv.Muted, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(label, style = MaterialTheme.typography.titleMedium.copy(fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal),
+            color = if (selected) Bv.Text else Bv.Muted)
+        Spacer(Modifier.width(6.dp))
+        Box(Modifier.size(7.dp).clip(CircleShape).background(if (connected) Bv.Teal else Bv.Off))
+    }
+}
+
 /** Carte arrondie (fond « Surface »), cliquable si `onClick`. */
 @Composable
 fun BvCard(
