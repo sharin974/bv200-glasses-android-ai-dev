@@ -89,10 +89,13 @@ object GlassesBle {
      * aboutit dès que les lunettes sont à portée, sans délai d'expiration et à faible consommation.
      */
     fun connect(address: String, name: String?, auto: Boolean = false) {
+        if (auto && Settings.stowed(ctx)) { AppState.bleState = STOWED; return }   // rangées : on ne les réveille pas
+        if (!auto) Settings.setStowed(ctx, false)
         stopScan()
         closeGatt()
         userDisconnect = false
         Settings.setLastDevice(ctx, address, name)
+        if (adapter?.isEnabled != true) { AppState.bleState = BT_OFF; Log.d("Bluetooth du téléphone désactivé : connexion impossible"); return }
         val device: BluetoothDevice = adapter?.getRemoteDevice(address) ?: run { Log.d("Bluetooth désactivé ?"); return }
         AppState.deviceName = name
         AppState.deviceAddress = address
@@ -100,14 +103,44 @@ object GlassesBle {
         AppState.bleState = if (auto) "En attente des lunettes…" else "Connexion…"
         Log.d("Connexion${if (auto) " automatique" else ""} à $name ($address) — SSID hotspot attendu : ${AppState.ssid}")
         discovered = false
-        gatt = device.connectGatt(ctx, auto, gattCb, BluetoothDevice.TRANSPORT_LE)
+        gatt = try { device.connectGatt(ctx, auto, gattCb, BluetoothDevice.TRANSPORT_LE) } catch (e: Exception) {
+            Log.d("connectGatt en erreur : $e"); AppState.bleState = "Déconnecté"; null
+        }
+    }
+
+    const val BT_OFF = "Bluetooth désactivé"
+    const val STOWED = "Rangées"
+
+    /**
+     * Liaison morte sans rappel d'Android (Bluetooth du téléphone coupé, pile Bluetooth redémarrée…) :
+     * on oublie la connexion pour que l'interface ne propose plus d'envoyer des commandes.
+     */
+    fun linkLost(reason: String) {
+        if (gatt == null && AppState.bleState != "Prêt") return
+        Log.d("Liaison BLE perdue : $reason")
+        closeGatt()
+        AppState.bleState = if (adapter?.isEnabled != true) BT_OFF else if (Settings.stowed(ctx)) STOWED else "Déconnecté"
+        scheduleReconnect()
+    }
+
+    /** Bluetooth du téléphone rallumé : on reprend l'attente des lunettes (sauf déconnexion voulue). */
+    fun onBluetoothOn() {
+        if (AppState.bleState == BT_OFF) AppState.bleState = if (Settings.stowed(ctx)) STOWED else "Déconnecté"
+        if (gatt == null && !userDisconnect) Settings.lastDevice(ctx)?.let { connect(it.first, it.second, auto = true) }
+    }
+
+    private fun scheduleReconnect() {
+        val last = Settings.lastDevice(ctx)
+        if (!userDisconnect && gatt == null && last != null && GlassesService.running && adapter?.isEnabled == true) {
+            main.postDelayed({ if (gatt == null && !userDisconnect) connect(last.first, last.second, auto = true) }, 2_000)
+        }
     }
 
     /** Déconnexion demandée par l'utilisateur (pas de reconnexion automatique). */
     fun disconnect() {
         userDisconnect = true
         closeGatt()
-        AppState.bleState = "Déconnecté"
+        AppState.bleState = if (Settings.stowed(ctx)) STOWED else "Déconnecté"
     }
 
     private fun closeGatt() {
@@ -128,12 +161,9 @@ object GlassesBle {
                     Log.d("BLE déconnecté (status=$status)")
                     try { g.close() } catch (_: Exception) {}
                     if (g == gatt) { gatt = null; writeChar = null; gattQueue.clear(); busy = false }
-                    AppState.bleState = "Déconnecté"
+                    AppState.bleState = if (adapter?.isEnabled != true) BT_OFF else if (Settings.stowed(ctx)) STOWED else "Déconnecté"
                     // Perte de connexion (hors de portée, lunettes éteintes…) : on attend leur retour.
-                    val last = Settings.lastDevice(ctx)
-                    if (!userDisconnect && gatt == null && last != null && GlassesService.running) {
-                        main.postDelayed({ if (gatt == null && !userDisconnect) connect(last.first, last.second, auto = true) }, 2_000)
-                    }
+                    scheduleReconnect()
                 }
             }
         }
@@ -195,7 +225,8 @@ object GlassesBle {
         if (busy) return
         val op = gattQueue.removeFirstOrNull() ?: return
         busy = true
-        op()
+        // Bluetooth coupé : Android lève DeadObjectException au lieu d'appeler onConnectionStateChange
+        try { op() } catch (e: Exception) { linkLost(e.toString()) }
     }
 
     private fun enqueueNotify(g: BluetoothGatt, c: BluetoothGattCharacteristic) = enqueue {

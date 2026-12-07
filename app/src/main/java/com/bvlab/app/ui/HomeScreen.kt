@@ -119,6 +119,8 @@ private fun StatusCard(conn: Conn, go: (Screen) -> Unit) {
             when {
                 ready && AppState.recording -> StatusPill("Enregistrement", Bv.RedText, Bv.RedSoft)
                 ready -> StatusPill("Connectées", Bv.Teal, Bv.TealSoft)
+                AppState.bleState == GlassesBle.STOWED -> StatusPill("Rangées", Bv.Muted, Bv.Muted.copy(alpha = 0.14f))
+                !AppState.btOn -> StatusPill("Bluetooth coupé", Bv.Muted, Bv.Muted.copy(alpha = 0.14f))
                 conn == Conn.SEARCHING -> StatusPill("Recherche…", Bv.Muted, Bv.Muted.copy(alpha = 0.14f))
                 else -> StatusPill("Déconnectées", Bv.Muted, Bv.Muted.copy(alpha = 0.14f))
             }
@@ -141,9 +143,20 @@ private fun StatusCard(conn: Conn, go: (Screen) -> Unit) {
                 Text(if (Settings.autoSync(ctx)) "Auto activé" else "Manuel", style = MaterialTheme.typography.labelSmall, color = Bv.Muted, maxLines = 1)
             }
         }
-        if (conn == Conn.OFF) {
-            Text("Allumez les lunettes$NNBSP: appui long 2${NBSP}s sur le bouton du haut.", style = MaterialTheme.typography.bodySmall, color = Bv.Muted)
-            PrimaryButton("Reconnecter", { Glasses.reconnectLast(); GlassesService.start(ctx) }, Modifier.fillMaxWidth(), icon = BvIcons.Refresh)
+        if (ready) SecondaryButton("Ranger les lunettes", { Glasses.stow() }, Modifier.fillMaxWidth(), icon = BvIcons.Power)
+        if (conn == Conn.OFF && !AppState.btOn) {
+            Text("Le Bluetooth du téléphone est désactivé.", style = MaterialTheme.typography.bodySmall, color = Bv.Muted)
+            PrimaryButton("Activer le Bluetooth", {
+                try { ctx.startActivity(android.content.Intent(android.bluetooth.BluetoothAdapter.ACTION_REQUEST_ENABLE)) }
+                catch (_: Exception) { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)) }
+            }, Modifier.fillMaxWidth(), icon = BvIcons.Refresh)
+        } else if (conn == Conn.OFF) {
+            Text(
+                if (AppState.bleState == GlassesBle.STOWED) "Lunettes rangées$NNBSP: Wi-Fi et audio coupés, l’appli ne s’y reconnecte plus d’elle-même."
+                else "Allumez les lunettes$NNBSP: appui long 2${NBSP}s sur le bouton du haut.",
+                style = MaterialTheme.typography.bodySmall, color = Bv.Muted,
+            )
+            PrimaryButton("Reconnecter", { Glasses.reconnectLast(user = true); GlassesService.start(ctx) }, Modifier.fillMaxWidth(), icon = BvIcons.Refresh)
         }
     }
 }

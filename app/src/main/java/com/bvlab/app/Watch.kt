@@ -137,10 +137,28 @@ object Watch {
         userDisconnect = false
         Settings.setWatch(ctx, address, n)
         name = n
+        if (adapter?.isEnabled != true) { state = GlassesBle.BT_OFF; return }
         val dev: BluetoothDevice = adapter?.getRemoteDevice(address) ?: return
         state = if (auto) "En attente de la montre…" else "Connexion…"
         Log.d("⌚ Connexion${if (auto) " automatique" else ""} à la montre $n ($address)")
-        gatt = dev.connectGatt(ctx, auto, cb, BluetoothDevice.TRANSPORT_LE)
+        gatt = try { dev.connectGatt(ctx, auto, cb, BluetoothDevice.TRANSPORT_LE) } catch (e: Exception) {
+            Log.d("⌚ connectGatt en erreur : $e"); state = "Déconnectée"; null
+        }
+    }
+
+    /** Liaison morte sans rappel d'Android (Bluetooth du téléphone coupé…). */
+    fun linkLost(reason: String) {
+        if (gatt == null && !ready) return
+        Log.d("⌚ Liaison perdue : $reason")
+        close()
+        state = if (adapter?.isEnabled == true) "Déconnectée" else GlassesBle.BT_OFF
+        if (!userDisconnect && GlassesService.running) main.postDelayed({ reconnectLast() }, 3_000)
+    }
+
+    /** Bluetooth du téléphone rallumé. */
+    fun onBluetoothOn() {
+        if (state == GlassesBle.BT_OFF) state = "Déconnectée"
+        reconnectLast()
     }
 
     /** Reconnexion à la montre enregistrée (service en arrière-plan). */
@@ -170,7 +188,7 @@ object Watch {
                 Log.d("⌚ Déconnectée (status=$status)")
                 try { g.close() } catch (_: Exception) {}
                 if (g == gatt) { gatt = null; writeChar = null; ready = false; queue.clear(); busy = false }
-                state = "Déconnectée"
+                state = if (adapter?.isEnabled == true) "Déconnectée" else GlassesBle.BT_OFF
                 if (!userDisconnect && GlassesService.running) main.postDelayed({ reconnectLast() }, 3_000)
             }
         }
@@ -693,7 +711,12 @@ object Watch {
     // ---------------------------------------------------------------- file GATT (une opération à la fois)
 
     private fun enqueue(op: () -> Unit) { queue.addLast(op); next() }
-    private fun next() { if (busy) return; val op = queue.removeFirstOrNull() ?: return; busy = true; op() }
+    private fun next() {
+        if (busy) return
+        val op = queue.removeFirstOrNull() ?: return
+        busy = true
+        try { op() } catch (e: Exception) { linkLost(e.toString()) }   // Bluetooth coupé : DeadObjectException
+    }
 
     private fun read(g: BluetoothGatt, c: BluetoothGattCharacteristic) = enqueue { if (!g.readCharacteristic(c)) { busy = false; next() } }
 

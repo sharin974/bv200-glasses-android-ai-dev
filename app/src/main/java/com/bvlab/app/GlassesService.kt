@@ -63,14 +63,16 @@ class GlassesService : Service() {
                 val on = AppState.classicBtOn != false
                 Glasses.setClassicBt(!on); AppState.classicBtOn = !on; updateNotification()
             }
+            ACTION_STOW -> { Glasses.stow(); main.postDelayed({ updateNotification() }, 2_000) }
+            ACTION_RECONNECT -> Glasses.reconnectLast(user = true)
             ACTION_STOP -> { stopSelf(); return START_NOT_STICKY }
             ACTION_WATCH_HR -> if (Watch.ready) Watch.measureOnce()
             ACTION_WATCH_FIND -> if (Watch.ready) Watch.findWatch()
             PhoneControl.ACTION_STOP_FIND -> PhoneControl.stopFind(this)
             null -> { lastText = ""; lastWatchText = null; updateNotification() }   // appli rouverte : réafficher la notification
         }
-        // Reconnexion aux dernières lunettes si besoin (ex. service relancé par le système)
-        if (!GlassesBle.isReady && !GlassesBle.isConnecting) Glasses.reconnectLast()
+        // Reconnexion aux dernières lunettes si besoin (ex. service relancé par le système ; pas si rangées)
+        if (intent?.action != ACTION_STOW && !GlassesBle.isReady && !GlassesBle.isConnecting) Glasses.reconnectLast()
         Watch.reconnectLast()
         return START_STICKY
     }
@@ -111,7 +113,7 @@ class GlassesService : Service() {
             PendingIntent.FLAG_IMMUTABLE,
         )
         val t = text()
-        return Notification.Builder(this, CHANNEL)
+        val b = Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_bvlab)
             .setContentTitle("BV200 — ${AppState.deviceName ?: "lunettes"}")
             .setContentText(t.lineSequence().first())
@@ -119,10 +121,15 @@ class GlassesService : Service() {
             .setContentIntent(open)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .addAction(Notification.Action.Builder(null, "📸 Photo", action(ACTION_PHOTO)).build())
-            .addAction(Notification.Action.Builder(null, "🎥 Vidéo", action(ACTION_VIDEO)).build())
-            .addAction(Notification.Action.Builder(null, if (AppState.classicBtOn == false) "Rallumer l'audio" else "Couper l'audio", action(ACTION_AUDIO)).build())
-            .build()
+        // 3 boutons au plus (limite d'Android). Photo : le bouton des lunettes suffit.
+        if (GlassesBle.isReady) {
+            b.addAction(Notification.Action.Builder(null, "🎥 Vidéo", action(ACTION_VIDEO)).build())
+            b.addAction(Notification.Action.Builder(null, if (AppState.classicBtOn == false) "Rallumer l'audio" else "Couper l'audio", action(ACTION_AUDIO)).build())
+            b.addAction(Notification.Action.Builder(null, "💤 Ranger", action(ACTION_STOW)).build())
+        } else if (AppState.btOn) {
+            b.addAction(Notification.Action.Builder(null, "Reconnecter", action(ACTION_RECONNECT)).build())
+        }
+        return b.build()
     }
 
     // ---------------------------------------------------------------- notification de la montre
@@ -182,6 +189,8 @@ class GlassesService : Service() {
         const val ACTION_SYNC = "com.bvlab.app.SYNC"
         const val ACTION_AUDIO = "com.bvlab.app.AUDIO"
         const val ACTION_STOP = "com.bvlab.app.STOP"
+        const val ACTION_STOW = "com.bvlab.app.STOW"
+        const val ACTION_RECONNECT = "com.bvlab.app.RECONNECT"
 
         var running: Boolean
             get() = AppState.serviceRunning

@@ -15,6 +15,8 @@ data class FoundDevice(val name: String, val address: String, val rssi: Int, val
 /** État observable par l'interface (Compose). Toujours modifié depuis le thread principal. */
 object AppState {
     var bleState by mutableStateOf("Déconnecté")
+    /** Bluetooth du téléphone allumé. */
+    var btOn by mutableStateOf(true)
     var wifiState by mutableStateOf("—")
     var glassIp by mutableStateOf<String?>(null)
     var charging by mutableStateOf<Boolean?>(null)

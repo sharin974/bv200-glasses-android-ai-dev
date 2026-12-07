@@ -17,6 +17,10 @@ object Settings {
     fun setLastDevice(c: Context, address: String?, name: String?) =
         prefs(c).edit().putString("lastAddress", address).putString("lastName", name).apply()
 
+    /** Lunettes « rangées » : pas de reconnexion automatique tant qu'on n'appuie pas sur Reconnecter. */
+    fun stowed(c: Context) = prefs(c).getBoolean("stowed", false)
+    fun setStowed(c: Context, v: Boolean) = prefs(c).edit().putBoolean("stowed", v).apply()
+
     /** Montre (R60, kit MoYoung) associée : adresse, nom. */
     fun watch(c: Context): Pair<String, String?>? =
         prefs(c).getString("watchAddress", null)?.let { it to prefs(c).getString("watchName", null) }

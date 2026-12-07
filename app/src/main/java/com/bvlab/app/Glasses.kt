@@ -19,15 +19,69 @@ object Glasses {
         Watch.init(app)
         GlassesBle.listeners.add(::onFrame)
         GlassesBle.onReady = ::onConnected
+        watchBluetoothAdapter()
+    }
+
+    /**
+     * Bluetooth du téléphone coupé / rallumé. Android ne prévient pas toujours les connexions GATT
+     * (elles restent « prêtes » et la première écriture plante) : on les ferme nous-mêmes.
+     */
+    private fun watchBluetoothAdapter() {
+        val bm = app.getSystemService(Context.BLUETOOTH_SERVICE) as android.bluetooth.BluetoothManager
+        AppState.btOn = bm.adapter?.isEnabled == true
+        if (!AppState.btOn) AppState.bleState = GlassesBle.BT_OFF
+        val r = object : android.content.BroadcastReceiver() {
+            override fun onReceive(c: Context, i: android.content.Intent) {
+                when (i.getIntExtra(android.bluetooth.BluetoothAdapter.EXTRA_STATE, -1)) {
+                    android.bluetooth.BluetoothAdapter.STATE_TURNING_OFF, android.bluetooth.BluetoothAdapter.STATE_OFF -> {
+                        if (AppState.btOn) Log.d("Bluetooth du téléphone coupé")
+                        AppState.btOn = false
+                        GlassesBle.linkLost("Bluetooth du téléphone coupé")
+                        Watch.linkLost("Bluetooth du téléphone coupé")
+                        AppState.bleState = GlassesBle.BT_OFF
+                    }
+                    android.bluetooth.BluetoothAdapter.STATE_ON -> {
+                        Log.d("Bluetooth du téléphone rallumé")
+                        AppState.btOn = true
+                        GlassesBle.onBluetoothOn()
+                        Watch.onBluetoothOn()
+                    }
+                }
+            }
+        }
+        val f = android.content.IntentFilter(android.bluetooth.BluetoothAdapter.ACTION_STATE_CHANGED)
+        if (android.os.Build.VERSION.SDK_INT >= 33) app.registerReceiver(r, f, Context.RECEIVER_EXPORTED) else app.registerReceiver(r, f)
     }
 
     private var lastInit = 0L
 
     /** Reconnexion aux dernières lunettes utilisées (lancement de l'appli, service relancé). */
-    fun reconnectLast() {
+    fun reconnectLast(user: Boolean = false) {
         val (addr, name) = Settings.lastDevice(app) ?: return
+        if (user && Settings.stowed(app)) {
+            Settings.setStowed(app, false)
+            restoreAudio = true
+            Log.d("Lunettes sorties du rangement : reconnexion")
+        }
         if (GlassesBle.isReady || GlassesBle.isConnecting) return
         GlassesBle.connect(addr, name, auto = true)
+    }
+
+    private var restoreAudio = false
+
+    /**
+     * « Ranger les lunettes » (pas de commande d'extinction connue) : Wi-Fi éteint, Bluetooth audio coupé
+     * (appels / musique), puis déconnexion BLE sans reconnexion automatique jusqu'à « Reconnecter ».
+     */
+    fun stow() {
+        Settings.setStowed(app, true)
+        if (!GlassesBle.isReady) { GlassesBle.disconnect(); return }
+        Log.d("Rangement des lunettes : Wi-Fi éteint, audio coupé, déconnexion")
+        if (AppState.liveRunning || AppState.liveStarting) disconnectWifi() else wifiOff()
+        GlassesBle.send(Proto.CMD_CLASSIC_BT, byteArrayOf(2, 2))
+        AppState.classicBtOn = false
+        // laisser partir les écritures avant de fermer la liaison
+        main.postDelayed({ GlassesBle.disconnect() }, 1_500)
     }
 
     // ---------------------------------------------------------------- transfert automatique
@@ -68,6 +122,10 @@ object Glasses {
             GlassesBle.send(Proto.CMD_WEAR, byteArrayOf(1, 0))
             cmd(byteArrayOf(1, 2))   // durée max vidéo
         }, 1_500)
+        if (restoreAudio) {   // sortie du rangement : on rallume l'audio coupé par stow()
+            restoreAudio = false
+            main.postDelayed({ setClassicBt(true); AppState.classicBtOn = true }, 2_500)
+        }
     }
 
     /** Flux voix (cmd 0x59) en cours : trames regroupées, contenu brut gardé pour analyse. */
