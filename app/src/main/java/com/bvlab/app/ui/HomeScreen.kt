@@ -65,6 +65,7 @@ fun connState(): Conn {
     val s = AppState.bleState
     return when {
         GlassesBle.isReady -> Conn.READY
+        s == GlassesBle.NOT_FOUND -> Conn.OFF   // attente en fond, mais on repropose « Reconnecter »
         GlassesBle.isConnecting || s.contains("…") -> Conn.SEARCHING
         else -> Conn.OFF
     }
@@ -122,6 +123,7 @@ private fun StatusCard(conn: Conn, go: (Screen) -> Unit) {
                 AppState.bleState == GlassesBle.STOWED -> StatusPill("Rangées", Bv.Muted, Bv.Muted.copy(alpha = 0.14f))
                 !AppState.btOn -> StatusPill("Bluetooth coupé", Bv.Muted, Bv.Muted.copy(alpha = 0.14f))
                 conn == Conn.SEARCHING -> StatusPill("Recherche…", Bv.Muted, Bv.Muted.copy(alpha = 0.14f))
+                AppState.bleState == GlassesBle.NOT_FOUND -> StatusPill("Introuvables", Bv.Muted, Bv.Muted.copy(alpha = 0.14f))
                 else -> StatusPill("Déconnectées", Bv.Muted, Bv.Muted.copy(alpha = 0.14f))
             }
         }
@@ -153,6 +155,7 @@ private fun StatusCard(conn: Conn, go: (Screen) -> Unit) {
         } else if (conn == Conn.OFF) {
             Text(
                 if (AppState.bleState == GlassesBle.STOWED) "Lunettes rangées$NNBSP: Wi-Fi et audio coupés, l’appli ne s’y reconnecte plus d’elle-même."
+                else if (AppState.bleState == GlassesBle.NOT_FOUND) "Lunettes introuvables$NNBSP: elles s’éteignent seules une fois déconnectées. Rallumez-les (appui long 2${NBSP}s sur le bouton du haut)$NNBSP; l’appli s’y reconnectera dès qu’elles seront allumées."
                 else "Allumez les lunettes$NNBSP: appui long 2${NBSP}s sur le bouton du haut.",
                 style = MaterialTheme.typography.bodySmall, color = Bv.Muted,
             )

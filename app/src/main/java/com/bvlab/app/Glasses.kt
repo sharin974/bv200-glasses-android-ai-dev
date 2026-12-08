@@ -63,8 +63,10 @@ object Glasses {
             restoreAudio = true
             Log.d("Lunettes sorties du rangement : reconnexion")
         }
-        if (GlassesBle.isReady || GlassesBle.isConnecting) return
-        GlassesBle.connect(addr, name, auto = true)
+        if (GlassesBle.isReady || (GlassesBle.isConnecting && !user)) return
+        // Bouton « Reconnecter » : connexion directe (plus rapide que l'attente automatique d'Android),
+        // qui relance aussi le délai « introuvables ». En cas d'échec, l'attente automatique reprend.
+        GlassesBle.connect(addr, name, auto = !user)
     }
 
     private var restoreAudio = false

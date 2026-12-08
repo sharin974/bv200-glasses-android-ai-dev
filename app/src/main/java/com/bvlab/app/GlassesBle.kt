@@ -100,7 +100,10 @@ object GlassesBle {
         AppState.deviceName = name
         AppState.deviceAddress = address
         AppState.ssid = Proto.hotspotSsid(name, address)
-        AppState.bleState = if (auto) "En attente des lunettes…" else "Connexion…"
+        // Déjà déclarées introuvables : la nouvelle attente automatique reste silencieuse (bouton Reconnecter affiché).
+        val keepNotFound = auto && AppState.bleState == NOT_FOUND
+        AppState.bleState = if (keepNotFound) NOT_FOUND else if (auto) WAITING else "Connexion…"
+        if (!keepNotFound) { main.removeCallbacks(notFoundCheck); main.postDelayed(notFoundCheck, NOT_FOUND_DELAY_MS) }
         Log.d("Connexion${if (auto) " automatique" else ""} à $name ($address) — SSID hotspot attendu : ${AppState.ssid}")
         discovered = false
         gatt = try { device.connectGatt(ctx, auto, gattCb, BluetoothDevice.TRANSPORT_LE) } catch (e: Exception) {
@@ -110,6 +113,19 @@ object GlassesBle {
 
     const val BT_OFF = "Bluetooth désactivé"
     const val STOWED = "Rangées"
+    const val WAITING = "En attente des lunettes…"
+    /** Pas de réponse après [NOT_FOUND_DELAY_MS] : sans doute éteintes (elles s'éteignent seules une fois
+     *  déconnectées). L'attente automatique continue en fond, mais l'interface repropose « Reconnecter ». */
+    const val NOT_FOUND = "Introuvables"
+    private const val NOT_FOUND_DELAY_MS = 30_000L
+
+    private val notFoundCheck = Runnable {
+        val s = AppState.bleState
+        if (!isReady && gatt != null && (s == WAITING || s == "Connexion…")) {
+            Log.d("Lunettes toujours introuvables après ${NOT_FOUND_DELAY_MS / 1000} s (éteintes ?) : attente en fond, bouton Reconnecter réaffiché")
+            AppState.bleState = NOT_FOUND
+        }
+    }
 
     /**
      * Liaison morte sans rappel d'Android (Bluetooth du téléphone coupé, pile Bluetooth redémarrée…) :
