@@ -19,3 +19,7 @@ keystore.properties
 
 # APK officiel et décompilation (référence locale, ne jamais publier)
 /_ref/
+
+# Notes de travail de Claude (contexte perso, ne jamais versionner)
+CLAUDE.md
+CLAUDE.local.md
