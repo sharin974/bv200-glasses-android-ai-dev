@@ -90,9 +90,10 @@ class GlassesService : Service() {
         // Rangées / déconnectées : juste l'état (la batterie serait la dernière valeur reçue, figée)
         if (!GlassesBle.isReady) return ble
         val bat =AppState.battery?.let { " · 🔋 $it %${if (AppState.charging == true) " ⚡" else ""}" } ?: ""
+        val temp = AppState.recentTemp()?.let { t -> " · 🌡 $t °C" + (AppState.tempRise(t)?.let { " (+$it)" } ?: "") } ?: ""
         val audio = when (AppState.classicBtOn) { false -> " · audio coupé"; else -> "" }
         val sync = AppState.syncStatus.takeIf { it != "—" }?.let { "\nSynchro : $it" } ?: ""
-        return "$ble$bat$audio$sync"
+        return "$ble$bat$temp$audio$sync"
     }
 
     private fun updateNotification() {

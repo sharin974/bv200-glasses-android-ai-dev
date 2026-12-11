@@ -138,6 +138,7 @@ private fun StatusCard(conn: Conn, go: (Screen) -> Unit) {
                 Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(Bv.Track)) {
                     if (ready && bat != null) Box(Modifier.fillMaxWidth(bat / 100f).height(4.dp).background(if (bat < 20) Bv.Amber else Bv.Teal))
                 }
+                if (ready) TempLine()
             }
             val audioOn = AppState.classicBtOn != false
             Tile(
@@ -166,6 +167,22 @@ private fun StatusCard(conn: Conn, go: (Screen) -> Unit) {
             )
             PrimaryButton("Reconnecter", { Glasses.reconnectLast(user = true); GlassesService.start(ctx) }, Modifier.fillMaxWidth(), icon = BvIcons.Refresh)
         }
+    }
+}
+
+/**
+ * Température des lunettes sous la batterie, seulement quand elle arrive (vidéo / audio / Wi-Fi / live, notif 0x73 0B).
+ * Valeur supposée en °C : orange à partir de 70, rouge à partir de 85 (mêmes seuils que l'écran Live).
+ */
+@Composable
+private fun TempLine() {
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) { while (true) { delay(2_000); now = System.currentTimeMillis() } }
+    val t = AppState.recentTemp(now) ?: return
+    val color = when { t >= 85 -> Bv.RedText; t >= 70 -> Bv.Amber; else -> Bv.Muted }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        Icon(BvIcons.Thermo, "Température des lunettes", tint = color, modifier = Modifier.size(14.dp))
+        Text("$t°" + (AppState.tempRise(t)?.let { " (+$it)" } ?: ""), style = MaterialTheme.typography.labelSmall, color = color, maxLines = 1)
     }
 }
 

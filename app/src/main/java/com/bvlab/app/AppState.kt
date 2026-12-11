@@ -62,6 +62,10 @@ object AppState {
     var glassTemp by mutableStateOf<Int?>(null)
     var glassTempAt by mutableStateOf(0L)
     var glassTempStart by mutableStateOf<Int?>(null)   // première valeur de la session (pour voir la montée)
+    /** Température récente (< 15 s), sinon null : les lunettes ne l'envoient que pendant vidéo / audio / Wi-Fi / live. */
+    fun recentTemp(now: Long = System.currentTimeMillis()): Int? = glassTemp?.takeIf { now - glassTempAt < 15_000 }
+    /** Montée depuis le début de la session (null si pas de hausse). */
+    fun tempRise(t: Int): Int? = glassTempStart?.let { t - it }?.takeIf { it > 0 }
 
     var aiPhoto by mutableStateOf<android.graphics.Bitmap?>(null)
     var aiPhotoStatus by mutableStateOf("—")
