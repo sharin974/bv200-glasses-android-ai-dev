@@ -163,6 +163,7 @@ class GlassesService : Service() {
         val key = t?.let { "${it.first}|${it.second}" } ?: ""
         if (key == lastWatchText) return
         lastWatchText = key
+        WatchHrTileService.update(this)   // connexion / déconnexion de la montre
         if (t == null) { nm.cancel(WATCH_ID); return }
         val open = PendingIntent.getActivity(
             this, 1, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)

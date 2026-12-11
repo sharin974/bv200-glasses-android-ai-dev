@@ -124,5 +124,17 @@
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>
         </service>
+
+        <!-- Tuile des réglages rapides : FC à la journée de la montre (arrêt / 5 min) -->
+        <service
+            android:name=".WatchHrTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_heart"
+            android:label="FC montre"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>

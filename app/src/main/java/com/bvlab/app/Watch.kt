@@ -316,7 +316,7 @@ object Watch {
                 if (bpm in 40..200) onHr(bpm, "mesure"); measuring = false; main.removeCallbacks(measureTimeout)
             }
             0x68 -> if (p.size >= 2 && p[1].toInt() != 1) onHr(p[0].toInt() and 0xFF, "continu")
-            0x2F -> if (p.isNotEmpty()) dayInterval = (p[0].toInt() and 0xFF) * 5
+            0x2F -> if (p.isNotEmpty()) { dayInterval = (p[0].toInt() and 0xFF) * 5; WatchHrTileService.update(ctx) }
             0x35 -> onDayHistory(p, offset = 0)
             0xB6 -> if (p.size >= 3 && p[0].toInt() == 2 && p[1].toInt() == 0) onDayHistory(p, offset = 2)
                 else if (p.size >= 2 && p[0].toInt() == 1 && p[1].toInt() == 0) onSleep(SleepNight.parsePacked(SleepNight.wakeDate(), p.copyOfRange(2, p.size)), "B6")
