@@ -86,7 +86,12 @@ fun HomeScreen(go: (Screen) -> Unit) {
                 BvIcons.Live, if (AppState.liveRunning) "Live en cours" else "Démarrage du live…",
                 "Batterie des lunettes : environ 5$NNBSP% par minute", Bv.Red, Bv.RedSoft,
             ) { go(Screen.Live) }
-            if (AppState.syncing) Banner(BvIcons.Download, "Transfert en cours", AppState.syncStatus, Bv.Teal, Bv.TealSoft, progress = true) { go(Screen.Gallery) }
+            if (AppState.syncing) Banner(
+                BvIcons.Download,
+                if (AppState.syncTotal > 0) "Transfert ${AppState.syncIndex}/${AppState.syncTotal}" else "Transfert en cours",
+                AppState.syncStatus, Bv.Teal, Bv.TealSoft, progress = true,
+                fraction = AppState.syncOverall,
+            ) { go(Screen.Gallery) }
             CaptureRow(ready, go)
             RecentMedia(go)
             BvCard(onClick = { go(Screen.Assistant) }, padding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 14.dp)) {
@@ -187,17 +192,28 @@ private fun Tile(
 @Composable
 private fun Banner(
     icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, subtitle: String, fg: Color, bg: Color,
-    progress: Boolean = false, onClick: () -> Unit,
+    progress: Boolean = false, fraction: Float? = null, onClick: () -> Unit,
 ) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(bg).clickable(onClick = onClick).padding(14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (progress) CircularProgressIndicator(Modifier.size(22.dp), color = fg, strokeWidth = 2.5.dp, trackColor = Bv.Track)
+        // Avancement connu : cercle déterminé ; sinon cercle qui tourne
+        if (progress && fraction != null) CircularProgressIndicator(
+            progress = { fraction }, modifier = Modifier.size(22.dp), color = fg, strokeWidth = 2.5.dp, trackColor = Bv.Track,
+        )
+        else if (progress) CircularProgressIndicator(Modifier.size(22.dp), color = fg, strokeWidth = 2.5.dp, trackColor = Bv.Track)
         else Icon(icon, null, tint = fg, modifier = Modifier.size(22.dp))
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold), color = Bv.Text)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Bv.Muted, maxLines = 1)
+            if (fraction != null) {
+                Spacer(Modifier.height(6.dp))
+                androidx.compose.material3.LinearProgressIndicator(
+                    progress = { fraction }, modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)),
+                    color = fg, trackColor = Bv.Track, drawStopIndicator = {},
+                )
+            }
         }
         ChevronEnd()
     }

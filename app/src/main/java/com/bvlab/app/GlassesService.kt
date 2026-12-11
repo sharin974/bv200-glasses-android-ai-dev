@@ -87,7 +87,9 @@ class GlassesService : Service() {
 
     private fun text(): String {
         val ble = AppState.bleState
-        val bat = AppState.battery?.let { " · 🔋 $it %${if (AppState.charging == true) " ⚡" else ""}" } ?: ""
+        // Rangées / déconnectées : juste l'état (la batterie serait la dernière valeur reçue, figée)
+        if (!GlassesBle.isReady) return ble
+        val bat =AppState.battery?.let { " · 🔋 $it %${if (AppState.charging == true) " ⚡" else ""}" } ?: ""
         val audio = when (AppState.classicBtOn) { false -> " · audio coupé"; else -> "" }
         val sync = AppState.syncStatus.takeIf { it != "—" }?.let { "\nSynchro : $it" } ?: ""
         return "$ble$bat$audio$sync"
@@ -121,6 +123,11 @@ class GlassesService : Service() {
             .setContentIntent(open)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
+        // Barre de progression du transfert (mise à jour au rythme de la notification, ~3 s)
+        if (AppState.syncing) {
+            val f = AppState.syncOverall
+            b.setProgress(100, ((f ?: 0f) * 100).toInt(), f == null)
+        }
         // 3 boutons au plus (limite d'Android). Photo : le bouton des lunettes suffit.
         if (GlassesBle.isReady) {
             b.addAction(Notification.Action.Builder(null, "🎥 Vidéo", action(ACTION_VIDEO)).build())

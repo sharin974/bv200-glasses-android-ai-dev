@@ -47,6 +47,15 @@ object AppState {
     var recStart by mutableStateOf(0L)
     var syncing by mutableStateOf(false)
     var lastSyncAt by mutableStateOf(0L)
+    // Progression du transfert : fichier en cours (index à partir de 1), total, avancement du fichier (null = taille inconnue)
+    var syncIndex by mutableStateOf(0)
+    var syncTotal by mutableStateOf(0)
+    var syncFile by mutableStateOf<String?>(null)
+    var syncFileProgress by mutableStateOf<Float?>(null)
+    /** Avancement global 0..1 (fichiers terminés + part du fichier en cours), null avant le début. */
+    val syncOverall: Float?
+        get() = if (syncTotal <= 0 || syncIndex <= 0) null
+            else ((syncIndex - 1) + (syncFileProgress ?: 0f)) / syncTotal
     var mediaVersion by mutableStateOf(0)       // incrémenté à chaque nouveau fichier enregistré (Galerie)
     var liveStarting by mutableStateOf(false)
     // Notif 0x73 0B (toutes les ~3 s pendant vidéo / audio / Wi-Fi / live) : température des lunettes (supposée °C)
